@@ -35,7 +35,7 @@
   "dependencies": {
     "@fontsource/noto-serif-sc": "5.3.1",
     "@rdkit/rdkit": "2026.9.1",
-    "3dmol": "2.5.5",
+    "3dmol": "3.0.0",
     "echarts": "6.1.0",
     "fontkit": "2.0.4",
     "katex": "0.19.1",
