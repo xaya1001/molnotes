@@ -1,7 +1,14 @@
 import { panelGraph } from "./helpers/figure-graph.ts";
 import test, { type TestContext } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
+import {
+  mkdir,
+  mkdtemp,
+  readdir,
+  rm,
+  utimes,
+  writeFile,
+} from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import {
@@ -15,6 +22,11 @@ import {
   geometrySvg,
 } from "../src/ui/library/geometry-tree.ts";
 import type { FigureGeometry } from "../shared/chemical-library/geometry.ts";
+import {
+  figureProofCache,
+  pruneFigureProofCache,
+} from "../scripts/content/figure-proof-cache.ts";
+import { withDirectoryLock } from "../scripts/content/directory-lock.ts";
 import type {
   Library,
   Compound,
@@ -160,6 +172,67 @@ async function fixture(t: TestContext) {
     geometry,
   };
 }
+
+test("cache pruning preserves recent keys and shared data and refuses an active build", async (t) => {
+  const { directory, geometry } = await fixture(t);
+  const cache = figureProofCache(directory);
+  const oldKey = "1".repeat(64);
+  const currentKey = "2".repeat(64);
+  const staleKey = "3".repeat(64);
+  const inputs = join(directory, "inputs");
+  const proofs = join(directory, "proofs");
+  const data = join(directory, "data");
+  const prepared = {
+    kind: "chemical",
+    geometry: geometry("cmp_a"),
+    svg: "<svg/>",
+  } as const;
+  await cache.savePreparation(oldKey, prepared);
+  await cache.savePreparation(currentKey, prepared);
+  await cache.savePreparation(staleKey, {
+    ...prepared,
+    svg: "<svg>stale</svg>",
+  });
+  await cache.saveProof(oldKey, []);
+  await cache.saveProof(currentKey, []);
+  for (const [folder, key] of [
+    [inputs, staleKey],
+    [proofs, oldKey],
+  ]) {
+    await utimes(join(folder, key + ".json"), 1, 1);
+  }
+  // A hit keeps a key recent, even if its data was prepared a long time ago.
+  await utimes(join(inputs, currentKey + ".json"), 2, 2);
+  await utimes(join(inputs, oldKey + ".json"), 3, 3);
+  assert.ok(await cache.preparation(currentKey));
+  await mkdir(join(directory, "thumbnails"));
+  await writeFile(join(directory, "thumbnails", oldKey + ".json"), "{}");
+  await writeFile(join(directory, oldKey + ".json"), "{}");
+  await writeFile(join(directory, oldKey + ".png"), "stale");
+  await writeFile(join(data, oldKey + ".png"), "stale");
+  await writeFile(join(directory, "keep.txt"), "unmanaged");
+
+  await withDirectoryLock(directory, "shared", async () => {
+    await assert.rejects(
+      pruneFigureProofCache(directory, 1),
+      /cache is in use/,
+    );
+    assert.ok(await cache.preparation(oldKey));
+    await utimes(join(inputs, oldKey + ".json"), 3, 3);
+  });
+  assert.deepEqual(await pruneFigureProofCache(directory, 1), {
+    inputs: 2,
+    proofs: 1,
+    data: 2,
+    legacy: 3,
+  });
+  assert.equal((await readdir(data)).length, 2);
+  assert.ok(await cache.preparation(currentKey));
+  assert.deepEqual(await cache.proof(currentKey), []);
+  assert.equal(await cache.preparation(oldKey), undefined);
+  assert.equal(await cache.proof(oldKey), undefined);
+  assert.ok((await readdir(directory)).includes("keep.txt"));
+});
 
 test("unchanged proofs reuse cached renders without starting a renderer", async (t) => {
   const f = await fixture(t);

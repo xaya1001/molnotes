@@ -8,8 +8,7 @@ import { panelReferences, type Panels } from "../shared/panels.ts";
 //   npm run content:preview -- notes/<dir>[/<slug>] | sites/<slug> ...
 import { execFileSync } from "node:child_process";
 import { createServer } from "node:http";
-import { mkdir, readFile, rm, stat } from "node:fs/promises";
-import { homedir } from "node:os";
+import { mkdir, readFile, rm, stat, utimes } from "node:fs/promises";
 import { extname, join, resolve } from "node:path";
 import { chromium } from "playwright";
 import { moleculeToolkit } from "../shared/molecule-toolkit.ts";
@@ -33,14 +32,14 @@ import { layoutProblems } from "../shared/molecule-layout.ts";
 import { setting } from "../shared/settings.ts";
 import type { AddressInfo } from "node:net";
 import type { Server } from "node:http";
+import { withDirectoryLock } from "./content/directory-lock.ts";
+import { previewCacheRoot, previewOutput } from "./content/preview-cache.ts";
 
 const repo = resolve(import.meta.dirname, "..");
 const content = setting("MOLNOTES_CONTENT_DIR");
 const library = await readChemicalLibrary(content);
-const cache = join(
-  process.env.XDG_CACHE_HOME || process.env.TMPDIR || join(homedir(), ".cache"),
-  "molnotes",
-);
+const cache = previewCacheRoot();
+const builds = join(cache, "preview-build");
 const widths = [
   [1366, 900],
   [390, 844],
@@ -116,7 +115,7 @@ async function unitFigures(unit: string, errors: string[]) {
 }
 
 /** This checkout's build; a clean checkout reuses it across runs. */
-async function build() {
+async function build(fd: number) {
   const head = execFileSync("git", ["rev-parse", "--short", "HEAD"], {
     cwd: repo,
     encoding: "utf8",
@@ -129,7 +128,7 @@ async function build() {
       encoding: "utf8",
     },
   ).trim();
-  const out = join(cache, "preview-build", dirty ? `${head}-dirty` : head);
+  const out = join(builds, dirty ? `${head}-dirty` : head);
   const ready = await stat(join(out, "showcase/index.html")).then(
     () => true,
     () => false,
@@ -147,8 +146,10 @@ async function build() {
         "--logLevel",
         "warn",
       ],
-      { cwd: repo, stdio: "inherit" },
+      { cwd: repo, stdio: ["inherit", "inherit", "inherit", fd] },
     );
+  const now = new Date();
+  await utimes(out, now, now);
   return out;
 }
 
@@ -219,11 +220,7 @@ if (!figures.length) {
   console.log("没有可预览的时间线、流程图、分格图或结构式。");
   process.exit(errors.length ? 1 : 0);
 }
-const out =
-  process.env.MOLNOTES_PREVIEW_DIR ||
-  join(cache, "preview", units.map((u) => u.split("/").at(-1)).join("+"));
-await rm(out, { recursive: true, force: true });
-await mkdir(out, { recursive: true });
+const out = previewOutput(cache, units);
 const prepared = await prepareFigureViews(
   library.entries,
   figures.flatMap((figure) =>
@@ -250,56 +247,71 @@ const snapshot: LibrarySnapshot = {
   uses: {},
   renders: prepared.renders,
 };
-const server = await serve(await build(), snapshot);
-const browser = await chromium.launch();
 const report = figures.map((figure) => ({
   ...figure,
   shots: [] as string[],
   warnings: [] as string[],
 }));
-try {
-  for (const [width, height] of widths) {
-    const page = await browser.newPage({
-      viewport: { width, height },
-      reducedMotion: "reduce",
-    });
-    await page.addInitScript(
-      ({ figures, snapshot }) => {
-        window.__previewFigures = figures;
-        window.__previewLibrary = snapshot;
-      },
-      { figures, snapshot },
-    );
-    await page.goto(
-      `http://127.0.0.1:${(server.address() as AddressInfo).port}/showcase/preview`,
-    );
-    await page.waitForFunction(() => window.__previewResult, null, {
-      timeout: 90_000,
-    });
-    // The wait above returned once the page set its result.
-    const result = (await page.evaluate(() => window.__previewResult))!;
-    for (const [i, entry] of report.entries()) {
-      const shot = join(out, `${String(i + 1).padStart(2, "0")}-${width}.png`);
-      await page.locator(`[data-preview="${i}"]`).screenshot({ path: shot });
-      entry.shots.push(shot);
-      for (const warning of result[i].warnings)
-        entry.warnings.push(`${width}px：${warning}`);
-      for (const error of result[i].errors ?? []) {
-        const message = `${entry.where} ${width}px: ${error}`;
-        errors.push(message);
-        console.error(message);
-      }
-    }
-    if (figures.some((figure) => figure.kind === "note")) {
-      const shot = join(out, `page-${width}.png`);
-      await page.screenshot({ path: shot, fullPage: true });
-      console.log(shot);
-    }
-    await page.close();
+await withDirectoryLock(builds, "exclusive", async (fd) => {
+  const root = await build(fd);
+  await rm(out, { recursive: true, force: true });
+  await mkdir(out, { recursive: true });
+  const server = await serve(root, snapshot);
+  try {
+    await render(server);
+  } finally {
+    server.close();
   }
-} finally {
-  await browser.close();
-  server.close();
+});
+
+async function render(server: Server) {
+  const browser = await chromium.launch();
+  try {
+    for (const [width, height] of widths) {
+      const page = await browser.newPage({
+        viewport: { width, height },
+        reducedMotion: "reduce",
+      });
+      await page.addInitScript(
+        ({ figures, snapshot }) => {
+          window.__previewFigures = figures;
+          window.__previewLibrary = snapshot;
+        },
+        { figures, snapshot },
+      );
+      await page.goto(
+        `http://127.0.0.1:${(server.address() as AddressInfo).port}/showcase/preview`,
+      );
+      await page.waitForFunction(() => window.__previewResult, null, {
+        timeout: 90_000,
+      });
+      // The wait above returned once the page set its result.
+      const result = (await page.evaluate(() => window.__previewResult))!;
+      for (const [i, entry] of report.entries()) {
+        const shot = join(
+          out,
+          `${String(i + 1).padStart(2, "0")}-${width}.png`,
+        );
+        await page.locator(`[data-preview="${i}"]`).screenshot({ path: shot });
+        entry.shots.push(shot);
+        for (const warning of result[i].warnings)
+          entry.warnings.push(`${width}px：${warning}`);
+        for (const error of result[i].errors ?? []) {
+          const message = `${entry.where} ${width}px: ${error}`;
+          errors.push(message);
+          console.error(message);
+        }
+      }
+      if (figures.some((figure) => figure.kind === "note")) {
+        const shot = join(out, `page-${width}.png`);
+        await page.screenshot({ path: shot, fullPage: true });
+        console.log(shot);
+      }
+      await page.close();
+    }
+  } finally {
+    await browser.close();
+  }
 }
 const toolkit = await moleculeToolkit();
 for (const entry of report) {

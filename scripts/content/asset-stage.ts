@@ -1,4 +1,12 @@
-import { lstat, mkdtemp, readdir, rm, stat, writeFile } from "node:fs/promises";
+import {
+  link,
+  lstat,
+  mkdtemp,
+  readdir,
+  rm,
+  stat,
+  writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { sha256 } from "../../shared/assets.ts";
@@ -46,9 +54,16 @@ async function reapOrphanedStages(root: string, prefix: string) {
   }
 }
 
-/** Frozen, deduplicated bytes owned by one build, never the mutable source. */
-export async function assetStage() {
-  const root = tmpdir();
+export interface AssetStageOptions {
+  root?: string;
+  previousAssets?: ReadonlyMap<string, string[]>;
+}
+
+/** Frozen, deduplicated bytes owned by one build. */
+export async function assetStage({
+  root = tmpdir(),
+  previousAssets,
+}: AssetStageOptions = {}) {
   // Linux processes can share a temporary root across PID namespaces.
   const namespace =
     process.platform === "linux"
@@ -61,15 +76,26 @@ export async function assetStage() {
     join(root, `${prefix}${process.pid}-${Date.now()}-`),
   );
   const files = new Map<string, Promise<AssetFile>>();
+  const save = async (bytes: Buffer, hash: string) => {
+    const file = join(directory, hash);
+    for (const source of previousAssets?.get(hash) ?? []) {
+      try {
+        const info = await lstat(source);
+        if (!info.isFile() || info.size !== bytes.length) continue;
+        await link(source, file);
+        return { file };
+      } catch (error) {
+        const code = (error as NodeJS.ErrnoException).code;
+        if (code !== "ENOENT" && code !== "ENOTDIR" && code !== "EXDEV")
+          throw error;
+      }
+    }
+    await writeFile(file, bytes);
+    return { file };
+  };
   return {
     save(bytes: Buffer, hash: string) {
-      if (!files.has(hash)) {
-        const file = join(directory, hash);
-        files.set(
-          hash,
-          writeFile(file, bytes).then(() => ({ file })),
-        );
-      }
+      if (!files.has(hash)) files.set(hash, save(bytes, hash));
       return files.get(hash)!;
     },
     get: (hash: string) => files.get(hash),

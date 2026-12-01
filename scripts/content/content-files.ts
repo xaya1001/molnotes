@@ -238,16 +238,18 @@ export async function readGlossary(root: string) {
   return validateGlossary(glossary);
 }
 const execFileAsync = promisify(execFile);
-const git = async (root: string, args: string[]) =>
-  (
-    await execFileAsync(
-      "git",
-      ["-C", root, "-c", "core.quotePath=false", ...args],
-      {
-        maxBuffer: 64 << 20,
-      },
-    )
-  ).stdout;
+const git = (root: string, args: string[], input?: string) => {
+  const job = execFileAsync(
+    "git",
+    ["-C", root, "-c", "core.quotePath=false", ...args],
+    { maxBuffer: 64 << 20 },
+  );
+  if (input !== undefined) {
+    job.child.stdin?.on("error", () => {});
+    job.child.stdin?.end(input);
+  }
+  return job.then(({ stdout }) => stdout);
+};
 /** Fails unless `root` is a directory inside a Git work tree. */
 async function checkRepository(root: string) {
   let inside;
@@ -275,17 +277,85 @@ export async function noteCommitDates(
     "true"
   )
     throw new Error(`${root}: publishing requires a complete Git history`);
+  const dates = new Map<string, string>();
+  if (!files.length) return dates;
+
+  const history = (
+    await git(root, [
+      "rev-list",
+      "--timestamp",
+      "--parents",
+      "--topo-order",
+      commit,
+    ])
+  )
+    .trimEnd()
+    .split("\n")
+    .map((line) => {
+      const [seconds, id, ...parents] = line.split(" ");
+      return { seconds, id, parents };
+    });
+  // Compare each commit with each parent, including an empty tree at the
+  // root. --always emits a record even when none of the note paths changed.
+  const pairs = history.flatMap(({ id, parents }) =>
+    parents.length ? parents.map((parent) => `${id} ${parent}`) : [id],
+  );
+  const diffs = await git(
+    root,
+    [
+      "--literal-pathspecs",
+      "diff-tree",
+      "--stdin",
+      "--always",
+      "--format=%x00%H",
+      "--name-only",
+      "--relative",
+      "--no-renames",
+      "--root",
+      "-r",
+      "-z",
+      "--",
+      ...new Set(files),
+    ],
+    pairs.join("\n") + "\n",
+  );
+  // Paths are NUL-terminated and the next commit header starts with a NUL.
+  const records = diffs.slice(1, -1).split("\0\0");
+  const pending = new Map([[history[0].id, new Set(files)]]);
   const shanghai = new Intl.DateTimeFormat("en-CA", {
     dateStyle: "short",
     timeZone: "Asia/Shanghai",
   });
-  const dates = new Map<string, string>();
+  let offset = 0;
+  for (const { seconds, id, parents } of history) {
+    const count = parents.length || 1;
+    const paths = pending.get(id);
+    if (paths) {
+      pending.delete(id);
+      const changes = records.slice(offset, offset + count).map((record) => {
+        const [header, first, ...rest] = record.split("\0");
+        if (header !== id) throw new Error("Unexpected Git history output");
+        return new Set(first === undefined ? [] : [first.slice(1), ...rest]);
+      });
+      // Path-limited git log follows the first TREESAME parent. If no
+      // parent has the same path, the commit itself is the latest change.
+      for (const path of paths) {
+        const same = changes.findIndex((changed) => !changed.has(path));
+        if (same === -1)
+          dates.set(path, shanghai.format(Number(seconds) * 1000));
+        else if (parents.length) {
+          const parent = parents[same];
+          if (!pending.has(parent)) pending.set(parent, new Set());
+          pending.get(parent)!.add(path);
+        }
+      }
+    }
+    offset += count;
+    if (!pending.size) break;
+  }
   for (const file of files) {
-    const seconds = (
-      await git(root, ["log", "-1", "--format=%ct", commit, "--", file])
-    ).trim();
-    if (!seconds) throw new Error(`${file}: no Git history at ${commit}`);
-    dates.set(file, shanghai.format(Number(seconds) * 1000));
+    if (!dates.has(file))
+      throw new Error(`${file}: no Git history at ${commit}`);
   }
   return dates;
 }

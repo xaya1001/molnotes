@@ -1,4 +1,14 @@
-import { readFile, writeFile, mkdir, rename, rm, stat } from "node:fs/promises";
+import {
+  lstat,
+  readFile,
+  readdir,
+  writeFile,
+  mkdir,
+  rename,
+  rm,
+  stat,
+  utimes,
+} from "node:fs/promises";
 import { join, dirname } from "node:path";
 import { randomUUID } from "node:crypto";
 import { isObject } from "../../shared/json.ts";
@@ -9,6 +19,7 @@ import {
 } from "../../src/ui/library/geometry-contract.ts";
 import type { FigureGeometry } from "../../shared/chemical-library/geometry.ts";
 import type { Diagnostic } from "../../shared/chemical-library/types.ts";
+import { withDirectoryLock } from "./directory-lock.ts";
 
 export const stableFigureValue = (
   value: unknown,
@@ -77,6 +88,28 @@ function meta(v: unknown): v is PreparationMeta {
   );
 }
 
+async function readRecord(path: string, key: string): Promise<unknown> {
+  try {
+    const record: unknown = JSON.parse(await readFile(path, "utf8"));
+    if (
+      !isObject(record) ||
+      record.format !== 2 ||
+      record.key !== key ||
+      !hash(record.hash) ||
+      record.hash !== sha256(stableFigureValue(record.value))
+    )
+      return;
+    return record.value;
+  } catch {
+    return;
+  }
+}
+
+async function markUsed(path: string) {
+  const now = new Date();
+  await utimes(path, now, now).catch(() => {});
+}
+
 export function figureProofCache(directory: string) {
   let writable = true;
   const file = (hash: string, extension: string) =>
@@ -115,27 +148,12 @@ export function figureProofCache(directory: string) {
         value,
       }),
     );
-  const read = async (path: string, key: string): Promise<unknown> => {
-    try {
-      const record: unknown = JSON.parse(await readFile(path, "utf8"));
-      if (
-        !isObject(record) ||
-        record.format !== 2 ||
-        record.key !== key ||
-        !hash(record.hash) ||
-        record.hash !== sha256(stableFigureValue(record.value))
-      )
-        return;
-      return record.value;
-    } catch {
-      return;
-    }
-  };
   return {
     async preparation(
       key: string,
     ): Promise<{ meta: PreparationMeta; svg: Buffer } | undefined> {
-      const value = await read(join(directory, "inputs", key + ".json"), key);
+      const path = join(directory, "inputs", key + ".json");
+      const value = await readRecord(path, key);
       if (!meta(value)) return;
       try {
         const svg = await readFile(file(value.svgHash, ".svg"));
@@ -146,6 +164,7 @@ export function figureProofCache(directory: string) {
             value.geometrySize
         )
           return;
+        await markUsed(path);
         return { meta: value, svg };
       } catch {
         return;
@@ -210,16 +229,88 @@ export function figureProofCache(directory: string) {
       }
     },
     async proof(key: string): Promise<Diagnostic[] | undefined> {
-      const value = await read(join(directory, "proofs", key + ".json"), key);
+      const path = join(directory, "proofs", key + ".json");
+      const value = await readRecord(path, key);
       if (
         !isObject(value) ||
         !Array.isArray(value.diagnostics) ||
         !value.diagnostics.every(isFigureDiagnostic)
       )
         return;
+      await markUsed(path);
       return value.diagnostics;
     },
     saveProof: (key: string, diagnostics: Diagnostic[]) =>
       store(join(directory, "proofs", key + ".json"), key, { diagnostics }),
   };
+}
+
+const keyFile = /^[a-f0-9]{64}\.json$/;
+const oldRootFile = /^[a-f0-9]{64}\.(?:json|png)$/;
+const dataFile = /^[a-f0-9]{64}\.(?:geometry\.json|svg|png)$/;
+const pendingWrite =
+  /^[a-f0-9]{64}\.(?:json|geometry\.json|svg|png)\.[a-f0-9-]{36}\.tmp$/;
+
+async function cacheFiles(directory: string) {
+  const info = await lstat(directory).catch((error: NodeJS.ErrnoException) => {
+    if (error.code !== "ENOENT") throw error;
+  });
+  if (!info) return [];
+  if (!info.isDirectory())
+    throw new Error(`${directory}: expected a cache directory`);
+  return (await readdir(directory, { withFileTypes: true }))
+    .filter((entry) => entry.isFile())
+    .map((entry) => entry.name);
+}
+
+/** Retain recent keys and the data reachable from their preparation records. */
+export function pruneFigureProofCache(directory: string, keep = 10_000) {
+  return withDirectoryLock(directory, "idle", async () => {
+    const counts = { inputs: 0, proofs: 0, data: 0, legacy: 0 };
+    const retained = new Set<string>();
+    for (const kind of ["inputs", "proofs"] as const) {
+      const folder = join(directory, kind);
+      const keys: { name: string; used: number }[] = [];
+      for (const name of await cacheFiles(folder)) {
+        const file = join(folder, name);
+        if (keyFile.test(name))
+          keys.push({ name, used: (await lstat(file)).mtimeMs });
+        else if (pendingWrite.test(name)) {
+          await rm(file);
+          counts[kind]++;
+        }
+      }
+      keys.sort((a, b) => b.used - a.used || a.name.localeCompare(b.name));
+      for (const [index, { name }] of keys.entries()) {
+        const file = join(folder, name);
+        if (index >= keep) {
+          await rm(file);
+          counts[kind]++;
+        } else if (kind === "inputs") {
+          const value = await readRecord(file, name.slice(0, -5));
+          if (meta(value)) {
+            retained.add(value.geometryHash + ".geometry.json");
+            retained.add(value.svgHash + ".svg");
+          }
+        }
+      }
+    }
+    const data = join(directory, "data");
+    for (const name of await cacheFiles(data)) {
+      if (
+        (!dataFile.test(name) && !pendingWrite.test(name)) ||
+        retained.has(name)
+      )
+        continue;
+      await rm(join(data, name));
+      counts.data++;
+    }
+    for (const folder of [directory, join(directory, "thumbnails")])
+      for (const name of await cacheFiles(folder)) {
+        if (!oldRootFile.test(name) && !pendingWrite.test(name)) continue;
+        await rm(join(folder, name));
+        counts.legacy++;
+      }
+    return counts;
+  });
 }
