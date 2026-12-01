@@ -19,6 +19,7 @@ import { moleculeToolkit } from "../../shared/molecule-toolkit.ts";
 import { sha256, contentType } from "../../shared/assets.ts";
 import type {
   Library,
+  LibraryEntry,
   FigureReference,
   LibrarySnapshot,
 } from "../../shared/chemical-library/types.ts";
@@ -33,11 +34,18 @@ export const libraryEntryFolders = {
   conformation: "conformations",
 };
 
-export async function readChemicalLibraryEntries(root: string) {
+export async function readChemicalLibraryEntries(
+  root: string,
+  options: {
+    structuresOnly?: boolean;
+    normalize?: (entry: LibraryEntry) => LibraryEntry;
+  } = {},
+) {
   const entries: Library = {},
     entryFiles: Record<string, string> = {};
   const base = join(root, "library");
   for (const dir of Object.values(libraryEntryFolders)) {
+    if (options.structuresOnly && dir === libraryEntryFolders.image) continue;
     const files = await readdir(join(base, dir), { withFileTypes: true }).catch(
       (e: NodeJS.ErrnoException) => {
         if (e.code === "ENOENT") return [];
@@ -69,7 +77,7 @@ export async function readChemicalLibraryEntries(root: string) {
           throw new Error(`library: duplicate or mismatched ID ${value.id}`);
         if (libraryEntryFolders[value.kind] !== dir)
           throw new Error(`${value.id}: wrong library directory`);
-        entries[value.id] = value;
+        entries[value.id] = options.normalize?.(value) ?? value;
         entryFiles[value.id] = path;
       }
     }

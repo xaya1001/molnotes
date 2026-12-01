@@ -328,6 +328,25 @@ export function figureGeometryDiagnostics(
     for (const [id, p] of Object.entries(points))
       atomPoints.set(id, transformPoint({ x: p.x, y: p.y }, matrix));
   }
+  // Saved coordinates are rounded before drawing. Allow for that rounding
+  // when comparing coincident projections.
+  const tolerance = bondLength * scale * 0.01;
+  const coincident = (a: Point, b: Point) =>
+    Math.hypot(a.x - b.x, a.y - b.y) <= tolerance;
+  const atomsByX = [...atomPoints].sort(([, a], [, b]) => a.x - b.x);
+  for (const [i, [id, a]] of atomsByX.entries()) {
+    for (let j = i + 1; j < atomsByX.length; j++) {
+      const [other, b] = atomsByX[j];
+      if (b.x - a.x > tolerance) break;
+      if (coincident(a, b))
+        add(
+          "ATOM_OVERLAP",
+          [id, other],
+          "Separate the projected atom positions",
+          a,
+        );
+    }
+  }
   for (const molecule of elements.filter(
     (node) => node.data.linearCentres !== undefined,
   )) {
@@ -363,6 +382,30 @@ export function figureGeometryDiagnostics(
   const drawnBonds = new Map<string, typeof bonds>();
   for (const bond of bonds)
     drawnBonds.set(bond.id, [...(drawnBonds.get(bond.id) ?? []), bond]);
+  const axes = [...drawnBonds]
+    .flatMap(([id, [part]]) => {
+      const [a, b] = part.own.map((atom) => atomPoints.get(atom));
+      return a && b && !coincident(a, b)
+        ? [{ id, a, b, left: Math.min(a.x, b.x) }]
+        : [];
+    })
+    .sort((a, b) => a.left - b.left);
+  for (const [i, first] of axes.entries()) {
+    for (let j = i + 1; j < axes.length; j++) {
+      const second = axes[j];
+      if (second.left - first.left > tolerance) break;
+      if (
+        (coincident(first.a, second.a) && coincident(first.b, second.b)) ||
+        (coincident(first.a, second.b) && coincident(first.b, second.a))
+      )
+        add(
+          "BOND_OVERLAP",
+          [first.id, second.id],
+          "Separate the projected bonds",
+          { x: (first.a.x + first.b.x) / 2, y: (first.a.y + first.b.y) / 2 },
+        );
+    }
+  }
   // Native label clipping, the final hash stroke and crossing-bond gaps can
   // leave up to a fraction of a bond between the visible ink and its owner.
   const maximumGap = bondLength * scale * 0.3;

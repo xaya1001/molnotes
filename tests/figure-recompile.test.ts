@@ -1,6 +1,14 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtemp, readFile, writeFile, rename } from "node:fs/promises";
+import {
+  chmod,
+  mkdir,
+  mkdtemp,
+  readFile,
+  rename,
+  rm,
+  writeFile,
+} from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { promisify } from "node:util";
@@ -9,7 +17,7 @@ import { parse, stringify } from "yaml";
 import { readChemicalLibrary } from "../scripts/content/chemical-library.ts";
 import { prepareLibraryFigure } from "../scripts/figure-preparation.ts";
 import { loadFigureStyle } from "../scripts/figure-route.ts";
-import { saveFigureSource } from "../scripts/figure-save.ts";
+import { saveFigureSource, withFigureLibrary } from "../scripts/figure-save.ts";
 import { compileFigure } from "../scripts/figure-scene.ts";
 import { figureEntry, drawingPanels } from "./helpers/figure-graph.ts";
 
@@ -20,6 +28,128 @@ const fixture = (name: string) =>
   readFile(new URL(`./fixtures/figures/${name}.yaml`, import.meta.url), "utf8");
 const recompile = (root: string, ...sources: string[]) =>
   run(process.execPath, [command, "--library", root, ...sources]);
+const scheme = (compounds: Record<string, unknown>) =>
+  stringify({ kind: "scheme", states: { start: { compounds } }, arrows: {} });
+
+test("a failed commit restores the saved figure on disk and in the batch", async (t) => {
+  const root = await mkdtemp(join(tmpdir(), "figure-save-rollback-"));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const source = join(root, "figure.yaml");
+  await writeFile(source, scheme({ a: "CCO" }));
+  const first = await saveFigureSource(source, root);
+  const savedSource = join(root, first.sourceFile);
+  const savedInput = await readFile(savedSource, "utf8");
+  await writeFile(source, scheme({ a: "CCCC#N" }));
+
+  await withFigureLibrary(root, async (library, save) => {
+    const path = library.files[first.reference.ref];
+    const previous = await readFile(path, "utf8");
+    const baseline = structuredClone(library);
+    const sources = join(root, "library/sources");
+    await chmod(sources, 0o555);
+    try {
+      await assert.rejects(save(source), { code: "EACCES" });
+    } finally {
+      await chmod(sources, 0o755);
+    }
+    assert.equal(await readFile(path, "utf8"), previous);
+    assert.equal(await readFile(savedSource, "utf8"), savedInput);
+    assert.deepEqual(library, baseline);
+    assert.deepEqual(
+      (await readChemicalLibrary(root)).entries,
+      baseline.entries,
+    );
+    await save(source);
+    assert.notEqual(await readFile(path, "utf8"), previous);
+  });
+  await readChemicalLibrary(root);
+});
+
+test("concurrent commands retain both variants of a shared compound", async (t) => {
+  const root = await mkdtemp(join(tmpdir(), "figure-save-concurrent-"));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const sources = await Promise.all(
+    [20, 70].map(async (rot) => {
+      const source = join(root, `angle-${rot}.yaml`);
+      await writeFile(
+        source,
+        scheme({ a: { smiles: "CCCO", rot, abbreviate: false } }),
+      );
+      return source;
+    }),
+  );
+  await Promise.all(sources.map((source) => recompile(root, source)));
+  const { entries } = await readChemicalLibrary(root);
+  const figures = Object.values(entries).filter(
+    (entry) => entry.kind === "figure",
+  );
+  assert.equal(figures.length, 2);
+  const [a, b] = figures.map(
+    (figure) => figure.graph.states.start.compounds!.a,
+  );
+  assert.equal(a.ref, b.ref);
+  assert.ok(a.variant && b.variant);
+  assert.notEqual(a.variant, b.variant);
+});
+
+test("an owned chair is removed once no figure references it", async (t) => {
+  const root = await mkdtemp(join(tmpdir(), "figure-save-chair-"));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const source = join(root, "owner.yaml");
+  await writeFile(source, scheme({ a: { template: "chair" }, b: "CCO" }));
+  const first = await saveFigureSource(source, root);
+  const chair = Object.values(first.entries).find(
+    (entry) => entry.owner === first.reference.ref,
+  )!;
+  const other = join(root, "other.yaml");
+  await writeFile(other, scheme({ a: { ref: chair.id } }));
+  const second = await saveFigureSource(other, root);
+  const savedOwner = join(root, first.sourceFile);
+  await writeFile(savedOwner, scheme({ b: "CCO" }));
+  assert.ok((await saveFigureSource(savedOwner, root)).entries[chair.id]);
+  const savedOther = join(root, second.sourceFile);
+  await writeFile(savedOther, scheme({ a: "CCO" }));
+  await saveFigureSource(savedOther, root);
+  const result = await saveFigureSource(savedOwner, root);
+  assert.ok(
+    result.changes.some(({ id, after }) => id === chair.id && after === null),
+  );
+  assert.equal((await readChemicalLibrary(root)).entries[chair.id], undefined);
+});
+
+test("structural commands skip image bytes while full library reads check them", async (t) => {
+  const root = await mkdtemp(join(tmpdir(), "figure-save-images-"));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const images = join(root, "library/images");
+  await mkdir(images, { recursive: true });
+  const hash = "a".repeat(64);
+  const id = "img_" + hash;
+  await writeFile(
+    join(images, id + ".json"),
+    JSON.stringify({
+      kind: "image",
+      id,
+      title: "Image",
+      sources: [{ source: "fixture", locator: "image" }],
+      asset: hash + ".png",
+      mime: "image/png",
+      purpose: "fixture",
+      rights: "fixture",
+      alt: "Image fixture",
+      width: 1,
+      height: 1,
+    }),
+  );
+  const source = join(root, "figure.yaml");
+  await writeFile(source, scheme({ a: "CCO" }));
+  await recompile(root, source);
+  await run(process.execPath, [
+    new URL("../scripts/figure-lint.ts", import.meta.url).pathname,
+    "--library",
+    root,
+  ]);
+  await assert.rejects(readChemicalLibrary(root), { code: "ENOENT" });
+});
 
 test("recompiling a graph retains its identities and prepared views", async () => {
   const style = await loadFigureStyle();
@@ -28,11 +158,7 @@ test("recompiling a graph retains its identities and prepared views", async () =
     const source = join(root, "figure.yaml");
     const text = await fixture(name);
     await writeFile(source, text);
-    const first = await saveFigureSource(
-      source,
-      root,
-      await readChemicalLibrary(root),
-    );
+    const first = await saveFigureSource(source, root);
     const figure = figureEntry(first.entries[first.reference.ref]);
     assert.ok(first.changes.length);
     const compiled = await compileFigure(
@@ -54,11 +180,7 @@ test("recompiling a graph retains its identities and prepared views", async () =
         await prepareLibraryFigure(first.entries, ref, style),
       );
     const saved = join(root, first.sourceFile);
-    const next = await saveFigureSource(
-      saved,
-      root,
-      await readChemicalLibrary(root),
-    );
+    const next = await saveFigureSource(saved, root);
     assert.deepEqual(next.changes, []);
     assert.equal(await readFile(saved, "utf8"), text);
   }
@@ -66,19 +188,19 @@ test("recompiling a graph retains its identities and prepared views", async () =
 
 test("whole-library recompilation refreshes saved geometry and continues after a broken source", async () => {
   const root = await mkdtemp(join(tmpdir(), "figure-recompile-"));
-  const library = await readChemicalLibrary(root);
   const files = [];
   for (const name of ["linear", "mechanism", "comparison"]) {
     const source = join(root, name + ".yaml");
     const text = await fixture(name);
     await writeFile(source, text);
-    const saved = await saveFigureSource(source, root, library);
+    const saved = await saveFigureSource(source, root);
     files.push({
       id: saved.reference.ref,
       source: join(root, saved.sourceFile),
       text,
     });
   }
+  const library = await readChemicalLibrary(root);
   const baseline = structuredClone(library.entries);
   const [route, broken, comparison] = files;
   const page = join(root, "page.json");
@@ -126,11 +248,7 @@ test("selected compilation updates the containing figure when an arrow is remove
   const source = join(root, "route.yaml");
   const input = parse(await fixture("linear"));
   await writeFile(source, stringify(input));
-  const saved = await saveFigureSource(
-    source,
-    root,
-    await readChemicalLibrary(root),
-  );
+  const saved = await saveFigureSource(source, root);
   const figure = figureEntry(saved.entries[saved.reference.ref]);
   const [retained, removed] = Object.keys(input.arrows);
   delete input.arrows[removed];

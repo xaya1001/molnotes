@@ -322,6 +322,7 @@ export interface Diagnostic {
   actual?: number;
   required?: number;
   field?: string;
+  cardWidths?: number[];
 }
 export interface LibrarySnapshot {
   renders?: Record<string, LibraryFigureRender>;

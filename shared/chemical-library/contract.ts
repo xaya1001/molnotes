@@ -686,8 +686,9 @@ export function validateFigureInstance(
     if (!molecules.some((m) => m.id === id))
       fail(entry.id, `unknown numbered placement ${id}`);
 }
-export function validateLibrary(library: Library) {
-  for (const entry of Object.values(library)) {
+export function validateLibrary(library: Library, ids = Object.keys(library)) {
+  for (const id of ids) {
+    const entry = library[id];
     validateLibraryEntry(entry, entry.id);
     for (const id of libraryDependencies(entry)) {
       const other = library[id];
@@ -724,5 +725,5 @@ export function validateLibrary(library: Library) {
     visiting.delete(id);
     done.add(id);
   }
-  Object.keys(library).forEach(visit);
+  ids.forEach(visit);
 }

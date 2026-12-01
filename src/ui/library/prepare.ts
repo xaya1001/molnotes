@@ -2626,6 +2626,8 @@ export async function prepareFigure(
     width = staticPanel.width * B;
     height = staticPanel.height * B;
     await scene(staticPanel, "", svg, reference.focus);
+  } else if (selectedView && !panelList.length) {
+    throw new Error(`View ${reference.frame} has no drawable content`);
   } else if (entry.kind === "conformation") {
     const group = conformationGeometry(entry, ctx);
     ctx.append(svg, group);
@@ -2982,6 +2984,11 @@ export async function prepareFigure(
           }),
         ),
       );
+  }
+  if (selectedView) {
+    const bounds = ctx.box(svg);
+    if (!bounds.width && !bounds.height)
+      throw new Error(`View ${reference.frame} has no drawable content`);
   }
   if (options.frameHeading)
     addHeading(
