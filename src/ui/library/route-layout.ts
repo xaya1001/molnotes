@@ -23,6 +23,7 @@ export interface RouteLayoutStep {
   above: string[];
   below: string[];
   others?: "plus" | "box" | "text" | "none";
+  showPlus?: boolean;
   turn?: "down" | "elbow" | "wrap";
   side?: "left" | "right";
   reverse?: boolean;
@@ -294,6 +295,17 @@ export function layoutRoute(
       ? a[1] <= cur.x + cur.width + 1 && b[1] <= other.x + other.width + 1
       : a[0] >= cur.x - 1 && b[0] >= other.x - 1;
   };
+  const verticalColumn = (end: Item) => {
+    const column = rows.filter((row) =>
+      row.items.some((p) => p.line === end.line),
+    );
+    return end.tail &&
+      column.length > 1 &&
+      column.at(-1) === end.row &&
+      column.every((row) => row.items.every((p) => p.line === end.line))
+      ? column
+      : undefined;
+  };
   const canStack = (cur: Item, other: Item, direction: number) => {
     if (!endsRows(cur, other, direction)) return false;
     const a = span(cur.row.items),
@@ -385,6 +397,7 @@ export function layoutRoute(
     }
     const pre: string[] = [],
       boxes: Item["boxes"] = [];
+    let columns: [Row[], Row[]] | undefined;
     let joinWith: Item | undefined,
       direction = line.direction,
       edge = direction > 0 ? cur.x + cur.width : cur.x;
@@ -393,17 +406,29 @@ export function layoutRoute(
         other = placed.get(co.id);
       let show: string | undefined = co.show ?? step.others;
       if (show === undefined) {
-        if (other)
+        if (other) {
+          if (
+            card?.vertical &&
+            !turn &&
+            !fan &&
+            !joinWith &&
+            cur.line !== other.line
+          ) {
+            const left = verticalColumn(cur),
+              right = verticalColumn(other);
+            if (left && right) columns = [left, right];
+          }
           show =
             !turn &&
             !fan &&
             !joinWith &&
-            (fanPair(cur, other, direction) ||
+            (columns ||
+              fanPair(cur, other, direction) ||
               canStack(cur, other, direction) ||
               canMirror(cur, other, direction))
               ? "join"
               : "reference";
-        else if (!m.structure) show = "text";
+        } else if (!m.structure) show = "text";
         else
           show =
             line.first === cur && cur.tail && !turn && !fan && !joinWith
@@ -411,12 +436,14 @@ export function layoutRoute(
               : "box";
       }
       if (show === "plus") {
-        const x = direction > 0 ? edge + gap : edge - gap - plus.width;
-        addPlus(line, x, step);
+        const x = edge + direction * gap;
+        const separator = step.showPlus === false ? 0 : plus.width + gap;
+        if (step.showPlus !== false)
+          addPlus(line, direction > 0 ? x : x - plus.width, step);
         const p = place(
           co.id,
           line,
-          direction > 0 ? x + plus.width + gap : x - gap - m.width,
+          direction > 0 ? x + separator : x - separator - m.width,
           step,
         );
         p.tail = false;
@@ -470,7 +497,7 @@ export function layoutRoute(
         B = other.row;
       joined = [cur, other];
       let stack = false;
-      if (!pair) {
+      if (!pair && !columns) {
         stack = canStack(cur, other, direction);
         if (stack && canMirror(cur, other, direction)) {
           const a = span(A.items),
@@ -480,7 +507,33 @@ export function layoutRoute(
           stack = end - Math.min(a[0], b[0] + dx) <= width;
         }
       }
-      if (pair) {
+      if (columns) {
+        // Keep both incoming paths intact and align their terminal structures.
+        const [left, right] = columns;
+        const rightItems = right.flatMap((row) => row.items);
+        const dx =
+          span(left.flatMap((row) => row.items))[1] +
+          2 * gap +
+          plus.width -
+          span(rightItems)[0];
+        for (const p of rightItems) {
+          p.x += dx;
+          p.textCenter += dx;
+        }
+        const [long, short] =
+          left.length >= right.length ? [left, right] : [right, left];
+        for (const [i, row] of short.entries()) {
+          const target = long[long.length - short.length + i];
+          for (const p of row.items) p.row = target;
+          target.items.push(...row.items);
+          rows.splice(rows.indexOf(row), 1);
+        }
+        cur.line.row = other.line.row = cur.row;
+        jx = (cur.x + cur.width + other.x) / 2;
+        line = new Line(cur.row, direction, ...span(cur.row.items));
+        addPlus(line, jx - plus.width / 2, step);
+        turn = "down";
+      } else if (pair) {
         const [point, la, lb] = pair;
         jx = Math.max(cur.center, other.center);
         for (const [end, L] of [
