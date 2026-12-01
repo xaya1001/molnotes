@@ -1743,7 +1743,7 @@ test("worker preparation diagnoses every branched route layout", async () => {
       style,
       Math.max(geometry.minimumScale, Math.min(1, 1318 / geometry.width)),
     );
-    assert.deepEqual(expectedDiagnostics, []);
+    assert.equal(expectedDiagnostics.length, 0);
     for (const plan of cardPlans!) {
       const direct = figureGeometryDiagnostics(
         plan.geometry,
