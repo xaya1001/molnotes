@@ -1,5 +1,5 @@
-import { test, expect } from "./helpers/test.ts";
-import { mkdir, readFile } from "node:fs/promises";
+import { captureEvidence, test, expect } from "./helpers/test.ts";
+import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { Page, TestInfo } from "@playwright/test";
 const base = "/sites/fable-patent";
@@ -8,7 +8,7 @@ test.beforeEach(({ page }) => {
     throw error;
   });
 });
-async function screenshot(
+async function checkView(
   page: Page,
   info: TestInfo,
   view: string,
@@ -16,11 +16,10 @@ async function screenshot(
 ) {
   const directory =
     process.env.MOLNOTES_TABLE_SCREENS ?? info.outputPath("screens");
-  await mkdir(directory, { recursive: true });
   for (const width of [1366, 390]) {
     await page.setViewportSize({ width, height: width === 1366 ? 900 : 844 });
     await page.locator(selector).first().scrollIntoViewIfNeeded();
-    await page.screenshot({ path: join(directory, `${view}-${width}.png`) });
+    await captureEvidence(page, join(directory, `${view}-${width}.png`));
     expect(
       await page.evaluate(() => document.documentElement.scrollWidth),
     ).toBeLessThanOrEqual(width);
@@ -31,14 +30,15 @@ async function screenshot(
 test("table groups and compound cells share library identity and keep local phone scrolling", async ({
   page,
 }, info) => {
-  await page.route("**/api/library", async (route) => {
+  await page.route("**/api/topics/table-samples", async (route) => {
     const response = await route.fetch();
-    const library = await response.json();
+    const topic = await response.json();
+    const { library } = topic;
     const key = Object.keys(library.renders).find((key) =>
       key.includes("cmp_table_sample"),
     )!;
     library.renders[key].minimumScale = 0.9;
-    await route.fulfill({ response, json: library });
+    await route.fulfill({ response, json: topic });
   });
   await page.goto("/sites/table-samples/start");
   const table = page.getByRole("table", {
@@ -97,7 +97,7 @@ test("table groups and compound cells share library identity and keep local phon
   expect(layout.align).toBe("center");
   expect(layout.border).toBe("solid");
   expect(layout.font).not.toMatch(/monospace/);
-  await screenshot(
+  await checkView(
     page,
     info,
     "optimization",
@@ -121,7 +121,7 @@ test("table groups and compound cells share library identity and keep local phon
     await page.getByRole("dialog").locator(".library-canvas svg").innerHTML(),
   ).toBe(artwork);
   await expect(table.locator(".table-structure svg")).toHaveCount(3);
-  await screenshot(page, info, "structure-dialog", '[role="dialog"]');
+  await checkView(page, info, "structure-dialog", '[role="dialog"]');
   await page.keyboard.press("Escape");
   await expect(page.getByRole("dialog")).toHaveCount(0);
 });
@@ -133,7 +133,7 @@ test("record, SAR, detail and compare structures retain filters and CSV values",
   await expect(
     page.locator(".record-collection .table-structure svg").first(),
   ).toBeVisible();
-  await screenshot(page, info, "records", ".record-collection table");
+  await checkView(page, info, "records", ".record-collection table");
   await page.getByLabel("子结构（SMILES 或 SMARTS）").fill("[#8]");
   await page.getByRole("button", { name: "筛选子结构" }).click();
   await page
@@ -152,12 +152,12 @@ test("record, SAR, detail and compare structures retain filters and CSV values",
   await expect(
     page.locator(".record-collection .table-structure svg"),
   ).toHaveCount(3);
-  await screenshot(page, info, "sar", ".record-collection table");
+  await checkView(page, info, "sar", ".record-collection table");
   await page.goto(base + "/examples/1");
   await expect(
     page.locator(".record-fields .table-structure svg"),
   ).toBeVisible();
-  await screenshot(page, info, "record-detail", ".record-fields");
+  await checkView(page, info, "record-detail", ".record-fields");
   await page.goto(base + "/examples/compare?ids=1,2");
   await expect(
     page.locator(".compare-column .table-structure svg"),

@@ -1,3 +1,13 @@
+import {
+  contentFigureReferences,
+  figureLibrarySubset,
+  noteFigureReferences,
+} from "../../shared/chemical-library/references.ts";
+import { figureViewKey } from "../../shared/chemical-library/views.ts";
+import type {
+  FigureReference,
+  PageLibrary,
+} from "../../shared/chemical-library/types.ts";
 import { noteTerms, notesSearchIndex } from "../../shared/notes-reading.ts";
 import { buildTopicIndex, buildReviewIndex } from "../../shared/topic-index.ts";
 import { siteGroups, sortSites } from "../../shared/site-catalog.ts";
@@ -160,12 +170,31 @@ export function contentCatalog(snapshot: LoadedSnapshot) {
   };
 }
 
+function pageLibrary(
+  library: PageLibrary,
+  references: Iterable<FigureReference>,
+): PageLibrary {
+  const ids = new Set<string>();
+  const renders: NonNullable<PageLibrary["renders"]> = {};
+  for (const reference of references) {
+    ids.add(reference.ref);
+    const key = figureViewKey(reference);
+    const render = library.renders?.[key];
+    if (render) renders[key] = render;
+  }
+  return { entries: figureLibrarySubset(library.entries, [...ids]), renders };
+}
+
 export function readTopic(snapshot: LoadedSnapshot, slug: string) {
   const topic = snapshot.topic(slug);
   return (
     topic && {
       ...topic.site,
       content: topic.content,
+      library: pageLibrary(
+        snapshot.library,
+        contentFigureReferences(topic.content, slug),
+      ),
       citations: topic.citations,
       glossary: topicGlossary(snapshot, topic.content),
     }
@@ -181,6 +210,15 @@ export function readNote(
     ? snapshot.note(directory, slug)?.compiled
     : snapshot.directory(directory)?.compiled;
   return (
-    compiled && { ...compiled, terms: proseTerms(snapshot, compiled.html) }
+    compiled && {
+      ...compiled,
+      terms: proseTerms(snapshot, compiled.html),
+      library: pageLibrary(
+        snapshot.library,
+        noteFigureReferences(
+          "diagrams" in compiled ? compiled.diagrams : undefined,
+        ),
+      ),
+    }
   );
 }

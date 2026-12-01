@@ -280,7 +280,23 @@ test("publish switches current to the committed snapshot, keeps five and rolls b
   const releases = join(root, "releases");
   const git = (...args: string[]) =>
     execFileAsync("git", ["-C", repo, ...args]).then((r) => r.stdout.trim());
-  await cp(fixtures, join(repo, "content"), { recursive: true });
+  const contentRoot = join(repo, "content");
+  const notes = join(contentRoot, "notes/reader-test");
+  await mkdir(join(notes, "assets"), { recursive: true });
+  await writeFile(join(contentRoot, "glossary.json"), "[]");
+  await writeFile(join(contentRoot, "prose-terms.json"), "[]");
+  await cp(
+    join(fixtures, "notes/reader-test/directory.json"),
+    join(notes, "directory.json"),
+  );
+  await cp(
+    join(fixtures, "notes/reader-test/assets/sample.svg"),
+    join(notes, "assets/sample.svg"),
+  );
+  await writeFile(
+    join(notes, "first.md"),
+    "---\ntitle: Sample\nsummary: One asset\ndate: 2026-10-16\norder: 1\n---\n\n![Sample](assets/sample.svg)\n",
+  );
   await writeFile(join(repo, "README.md"), "outside the content\n");
   await git("init", "-q");
   await git("add", ".");
@@ -343,11 +359,8 @@ test("publish switches current to the committed snapshot, keeps five and rolls b
   assert.equal(await current(), firstName);
 
   // Older snapshots beyond the newest five are removed.
-  const shelf = { materials, cache: join(root, "shelf-cache") };
   const publish = () =>
-    publishSnapshot(join(repo, "content"), releases, { shelf }).then(
-      ({ name }) => name,
-    );
+    publishSnapshot(contentRoot, releases).then(({ name }) => name);
   const published = [firstName];
   for (let i = 0; i < keptSnapshots; i++) {
     await commit();
@@ -372,7 +385,7 @@ test("publish switches current to the committed snapshot, keeps five and rolls b
   const { assets } = JSON.parse(
     await readFile(join(releases, again, "snapshot.json"), "utf8"),
   );
-  assert.ok(assets.length);
+  assert.equal(assets.length, 1);
   for (const { scope, path } of assets) {
     const [earlier, later] = await Promise.all(
       [published.at(-1)!, again].map((name) =>

@@ -1,6 +1,6 @@
 import { RECORD_VERSION } from "../src/contracts/records.ts";
 import { putRecords } from "./helpers/records.ts";
-import { test, expect } from "./helpers/test.ts";
+import { captureEvidence, test, expect } from "./helpers/test.ts";
 import { readFile } from "node:fs/promises";
 const base = "/sites/fable-patent";
 const endpoint = "/api/records/topics/fable-patent";
@@ -473,14 +473,14 @@ test("assay filtering and attributed comparison retain measurement and evidence 
     .first()
     .evaluate((e) => (e.scrollLeft = e.scrollWidth));
   await page.locator("table").first().scrollIntoViewIfNeeded();
-  await page.screenshot({ path: testInfo.outputPath("activity-desktop.png") });
+  await captureEvidence(page, testInfo.outputPath("activity-desktop.png"));
   await page.setViewportSize({ width: 390, height: 844 });
   await page
     .locator(".table-scroll")
     .first()
     .evaluate((e) => (e.scrollLeft = e.scrollWidth));
   await page.locator("table").first().scrollIntoViewIfNeeded();
-  await page.screenshot({ path: testInfo.outputPath("activity-mobile.png") });
+  await captureEvidence(page, testInfo.outputPath("activity-mobile.png"));
   await page.setViewportSize({ width: 1366, height: 900 });
   await page.goto(base + "/examples/compare?ids=1,2");
   await expect(page.locator(".compare-column")).toHaveCount(2);
@@ -502,10 +502,10 @@ test("assay filtering and attributed comparison retain measurement and evidence 
     )
       await boxes.nth(i).uncheck();
   await page.locator(".compare-column").first().scrollIntoViewIfNeeded();
-  await page.screenshot({ path: testInfo.outputPath("compare-desktop.png") });
+  await captureEvidence(page, testInfo.outputPath("compare-desktop.png"));
   await page.setViewportSize({ width: 390, height: 844 });
   await page.locator(".compare-column").first().scrollIntoViewIfNeeded();
-  await page.screenshot({ path: testInfo.outputPath("compare-mobile.png") });
+  await captureEvidence(page, testInfo.outputPath("compare-mobile.png"));
   expect(
     await page.evaluate(() => document.documentElement.scrollWidth),
   ).toBeLessThanOrEqual(390);
@@ -537,14 +537,12 @@ test("connected routes compare branches and expose procedure and yield evidence"
     "data-longest-path",
     "2",
   );
-  await page.screenshot({ path: testInfo.outputPath("routes-desktop.png") });
+  await captureEvidence(page, testInfo.outputPath("routes-desktop.png"));
   await page.locator(".steps li").first().scrollIntoViewIfNeeded();
-  await page.screenshot({
-    path: testInfo.outputPath("route-detail-desktop.png"),
-  });
+  await captureEvidence(page, testInfo.outputPath("route-detail-desktop.png"));
   await page.setViewportSize({ width: 390, height: 844 });
   await page.locator(".steps li").first().scrollIntoViewIfNeeded();
-  await page.screenshot({ path: testInfo.outputPath("routes-mobile.png") });
+  await captureEvidence(page, testInfo.outputPath("routes-mobile.png"));
   expect(
     await page.evaluate(() => document.documentElement.scrollWidth),
   ).toBeLessThanOrEqual(390);
@@ -602,16 +600,16 @@ test("Markush query shows six outcomes and per-alternative example coverage", as
         1,
       );
       await result.scrollIntoViewIfNeeded();
-      await page.screenshot({ path: testInfo.outputPath("query-1366.png") });
+      await captureEvidence(page, testInfo.outputPath("query-1366.png"));
       await page.setViewportSize({ width: 390, height: 844 });
       await result.scrollIntoViewIfNeeded();
-      await page.screenshot({ path: testInfo.outputPath("query-390.png") });
+      await captureEvidence(page, testInfo.outputPath("query-390.png"));
       await page.setViewportSize({ width: 1366, height: 900 });
       await coverage.scrollIntoViewIfNeeded();
-      await page.screenshot({ path: testInfo.outputPath("coverage-1366.png") });
+      await captureEvidence(page, testInfo.outputPath("coverage-1366.png"));
       await page.setViewportSize({ width: 390, height: 844 });
       await coverage.scrollIntoViewIfNeeded();
-      await page.screenshot({ path: testInfo.outputPath("coverage-390.png") });
+      await captureEvidence(page, testInfo.outputPath("coverage-390.png"));
       await page.setViewportSize({ width: 1366, height: 900 });
     }
   }

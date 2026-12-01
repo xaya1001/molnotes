@@ -1,10 +1,4 @@
-import { test, expect, type Locator, type Page } from "./helpers/test.ts";
-// Evidence capture is optional; all scrolling and layout/interaction assertions
-// below run in both modes. Failures are captured by Playwright independently.
-async function captureEvidence(page: Page, path: string) {
-  if (process.env.MOLNOTES_CAPTURE_EVIDENCE === "1")
-    await page.screenshot({ path });
-}
+import { captureEvidence, test, expect, type Locator } from "./helpers/test.ts";
 
 test("shared data, matrix, spectrum, tabs and structure blocks render database content", async ({
   page,

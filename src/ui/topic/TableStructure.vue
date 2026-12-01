@@ -12,12 +12,13 @@ import { tableStructureScales } from "./table-structure-scale.ts";
 import UiDialog from "../UiDialog.vue";
 import type { FigureReference } from "../../../shared/chemical-library/types.ts";
 import LibraryReference from "../library/LibraryReference.vue";
-import { loadLibrary } from "../library/client.ts";
+import { useFigureLibrary } from "../library/client.ts";
 import { snapshotSvg } from "../library/snapshot-svg.ts";
 const props = defineProps<{ reference: FigureReference }>();
 const viewing = ref(false);
 const canvas = ref<HTMLElement>();
 const error = ref("");
+const { library, error: libraryError } = useFigureLibrary();
 const tables = inject(tableStructureScales, undefined);
 const dimensions = shallowRef<{
   width: number;
@@ -48,7 +49,7 @@ watchEffect(() => {
   artwork.value.style.height = `${dimensions.value.height * scale.value}px`;
 });
 watch(
-  [canvas, () => props.reference],
+  [canvas, library, () => props.reference],
   async (_, __, cleanup) => {
     let active = true;
     let remove: (() => void) | undefined;
@@ -56,10 +57,9 @@ watch(
       active = false;
       remove?.();
     });
-    if (!canvas.value) return;
+    if (!canvas.value || !library.value) return;
     try {
-      const library = await loadLibrary();
-      const drawing = await snapshotSvg(library, props.reference);
+      const drawing = await snapshotSvg(library.value, props.reference);
       if (!active) return;
       canvas.value.replaceChildren(drawing.svg);
       // Measure against the preview column before applying the shared scale.
@@ -110,7 +110,7 @@ watch(
       aria-label="放大结构"
       @click="viewing = true"
     />
-    <p v-if="error" role="alert">{{ error }}</p>
+    <p v-if="libraryError || error" role="alert">{{ libraryError || error }}</p>
   </div>
   <UiDialog v-model:open="viewing" title="化合物结构">
     <LibraryReference :reference="reference" />

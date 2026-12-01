@@ -1,12 +1,12 @@
 import type {
   FigureReference,
-  LibrarySnapshot,
+  PageLibrary,
 } from "../../../shared/chemical-library/types.ts";
 import { figureViewKey } from "../../../shared/chemical-library/views.ts";
 
 /** Mount a fresh DOM tree for each consumer of the published artwork. */
 export async function snapshotSvg(
-  library: LibrarySnapshot,
+  library: PageLibrary,
   reference: FigureReference,
 ) {
   const render = library.renders?.[figureViewKey(reference)];

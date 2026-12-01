@@ -1,4 +1,4 @@
-import { definePanels, panelReferences } from "../../shared/panels.ts";
+import { contentFigureReferences } from "../../shared/chemical-library/references.ts";
 import { readFile, readdir, lstat } from "node:fs/promises";
 import { join, extname } from "node:path";
 import { parse as parseYaml } from "yaml";
@@ -6,7 +6,6 @@ import {
   validateLibrary,
   validateLibraryEntry,
   libraryDependencies,
-  validateFigureReference,
   validateFigureInstance,
 } from "../../shared/chemical-library/contract.ts";
 import {
@@ -141,44 +140,15 @@ export function libraryUsage(
     Object.keys(entries).map((id) => [id, []]),
   );
   const references: FigureReference[] = [];
-  function visit(value: unknown, path: string, title: string) {
-    if (Array.isArray(value)) {
-      value.forEach((v) => visit(v, path, title));
-      return;
+  for (const { value, path, title } of values) {
+    for (const reference of contentFigureReferences(value, path)) {
+      if (!entries[reference.ref])
+        throw new Error(`${path}: unknown figure ${reference.ref}`);
+      validateFigureInstance(entries, reference);
+      uses[reference.ref].push({ path, title });
+      references.push(reference);
     }
-    if (!value || typeof value !== "object") return;
-    if ("type" in value && value.type === "panels") {
-      const input = Object.fromEntries(
-        Object.entries(value).filter(([key]) => key !== "type" && key !== "id"),
-      );
-      panelReferences(definePanels(input)).forEach((reference) =>
-        visit(reference, path, title),
-      );
-      return;
-    }
-    if (
-      ("type" in value && value.type === "figure-ref") ||
-      ("ref" in value &&
-        typeof value.ref === "string" &&
-        /^(cmp|rxn|rte|mec|img|cnf|mku)_/.test(value.ref))
-    ) {
-      validateFigureReference(value);
-      if (!entries[value.ref])
-        throw new Error(`${path}: unknown figure ${value.ref}`);
-      validateFigureInstance(entries, value);
-      uses[value.ref].push({ path, title });
-      references.push(value);
-      return;
-    }
-    if ("figure" in value && value.figure) {
-      validateFigureReference(value.figure, path);
-      visit({ type: "figure-ref", ...value.figure }, path, title);
-    }
-    Object.entries(value)
-      .filter(([k]) => k !== "figure")
-      .forEach(([, v]) => visit(v, path, title));
   }
-  values.forEach((v) => visit(v.value, v.path, v.title));
   for (const e of Object.values(entries))
     for (const id of libraryDependencies(e))
       uses[id].push({ path: `/library/#${e.id}`, title: e.title });

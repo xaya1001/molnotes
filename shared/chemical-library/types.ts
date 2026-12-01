@@ -324,10 +324,12 @@ export interface Diagnostic {
   field?: string;
   cardWidths?: number[];
 }
-export interface LibrarySnapshot {
-  renders?: Record<string, LibraryFigureRender>;
-  audit?: { orphans: string[]; duplicates: string[][] };
+export interface PageLibrary {
   entries: Library;
+  renders?: Record<string, LibraryFigureRender>;
+}
+export interface LibrarySnapshot extends PageLibrary {
+  audit?: { orphans: string[]; duplicates: string[][] };
   uses: Record<string, { path: string; title: string }[]>;
 }
 

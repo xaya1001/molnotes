@@ -1,3 +1,4 @@
+import { figureLibrarySubset } from "../../shared/chemical-library/references.ts";
 import { execFile } from "node:child_process";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -21,7 +22,7 @@ import {
 } from "./chemical-library.ts";
 import { compileUnit } from "./compile-unit.ts";
 import { prepareFigureViews } from "./figure-build.ts";
-import { figureLibrarySubset, figureProofReferences } from "./figure-proofs.ts";
+import { figureProofReferences } from "./figure-proofs.ts";
 
 const exec = promisify(execFile);
 type Page = string | { unit: string; chapter?: string };

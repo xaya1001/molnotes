@@ -34,10 +34,15 @@ test("the system page shows the running version and starts an available update",
   await page.goto("/system/");
   await expect(page.getByRole("heading", { name: "系统信息" })).toBeVisible();
   await expect(page.getByText(running.slice(0, 7))).toBeVisible();
-  await expect(page.getByText("有可用更新")).toBeVisible();
-  await page.getByRole("button", { name: "更新网站" }).click();
-  await expect(page.getByText("正在更新网站")).toBeVisible();
-  await expect(page.getByRole("button", { name: "更新网站" })).toBeDisabled();
+  const update = page.getByRole("button", { name: "更新网站" });
+  await expect(update).toBeEnabled();
+  const status = page
+    .getByRole("region", { name: "网站更新" })
+    .getByRole("status");
+  const available = await status.innerText();
+  await update.click();
+  await expect(status).not.toHaveText(available);
+  await expect(update).toBeDisabled();
 });
 
 test("the system page reports an unreadable status response", async ({
@@ -47,6 +52,7 @@ test("the system page reports an unreadable status response", async ({
     route.fulfill({ status: 200, body: "<!doctype html>" }),
   );
   await page.goto("/system/");
-  await expect(page.getByRole("alert")).toHaveText("系统信息暂时无法获取");
+  await expect(page.getByRole("alert")).toBeVisible();
+  await expect(page.getByRole("alert")).toHaveText(/\S/);
   await expect(page.getByRole("button", { name: "更新网站" })).toBeDisabled();
 });

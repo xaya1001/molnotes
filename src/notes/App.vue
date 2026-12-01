@@ -4,10 +4,13 @@ import {
   nextTick,
   onBeforeUnmount,
   onMounted,
+  provide,
   ref,
   watch,
 } from "vue";
 import { useRoute, useRouter } from "vue-router";
+import { pageLibraryKey } from "../ui/library/client.ts";
+import type { PageLibrary } from "../../shared/chemical-library/types.ts";
 import { api } from "../ui/api.ts";
 import { loadIndex } from "../ui/content-data.ts";
 import type { Note, NoteDirectory } from "../../shared/notes-index.ts";
@@ -33,10 +36,13 @@ const route = useRoute(),
   router = useRouter();
 const path = computed(() => `/notes${route.path}`);
 const note = computed(() => index.notes.find((n) => n.path === path.value));
-const detail = ref<Note & { terms: Record<string, GlossaryTerm> }>();
-const directoryDetail = ref<
-  NoteDirectory & { terms: Record<string, GlossaryTerm> }
->();
+type PageData = { terms: Record<string, GlossaryTerm>; library: PageLibrary };
+const detail = ref<Note & PageData>();
+const directoryDetail = ref<NoteDirectory & PageData>();
+provide(
+  pageLibraryKey,
+  () => detail.value?.library ?? directoryDetail.value?.library,
+);
 const bodyError = ref(false);
 let bodyRequest = 0;
 async function loadBody() {
@@ -47,9 +53,9 @@ async function loadBody() {
   const target = note.value?.path ?? directory.value?.path;
   if (!target) return;
   try {
-    const result = await api<
-      Note & NoteDirectory & { terms: Record<string, GlossaryTerm> }
-    >(`/api${target.replace(/\/$/, "")}`);
+    const result = await api<Note & NoteDirectory & PageData>(
+      `/api${target.replace(/\/$/, "")}`,
+    );
     if (request !== bodyRequest) return;
     if (note.value) detail.value = result;
     else directoryDetail.value = result;

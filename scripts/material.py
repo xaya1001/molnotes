@@ -316,6 +316,7 @@ class Shelf:
 
     def __init__(self):
         self.digests, self.manifests, self.documents = {}, {}, {}
+        self.pages = {}
 
     def pdf(self, path):
         """The opened PDF, shared by every request on it: opening a long book reads its whole outline."""
@@ -376,16 +377,20 @@ def cite_pdf(shelf, name, path, first, last):
         raise CiteError(f"{name}: pages {first}-{last} outside 1-{count}")
     shown = []
     for number in range(max(1, first - 1), min(count, last + 1) + 1):
-        page = doc[number - 1]
-        target = CACHE / "pages" / f"{digest[:24]}-{number}-{PAGE_DPI}-{PAGE_QUALITY}.webp"
-        if not target.exists():
-            target.parent.mkdir(parents=True, exist_ok=True)
-            pix = page.get_pixmap(dpi=PAGE_DPI, alpha=False)
-            image = Image.frombytes("RGB", (pix.width, pix.height), pix.samples)
-            temporary = target.with_suffix(f".{os.getpid()}.tmp")
-            image.save(temporary, "WEBP", quality=PAGE_QUALITY)
-            temporary.replace(target)
-        shown.append({"page": number, "size": [page.rect.width, page.rect.height], "image": str(target)})
+        key = (digest, number)
+        if key not in shelf.pages:
+            page = doc[number - 1]
+            target = CACHE / "pages" / f"{digest[:24]}-{number}-{PAGE_DPI}-{PAGE_QUALITY}.webp"
+            if not target.exists():
+                target.parent.mkdir(parents=True, exist_ok=True)
+                pix = page.get_pixmap(dpi=PAGE_DPI, alpha=False)
+                image = Image.frombytes("RGB", (pix.width, pix.height), pix.samples)
+                temporary = target.with_suffix(f".{os.getpid()}.tmp")
+                image.save(temporary, "WEBP", quality=PAGE_QUALITY)
+                temporary.replace(target)
+            rect = page.rect
+            shelf.pages[key] = {"page": number, "size": [rect.width, rect.height], "image": str(target)}
+        shown.append(shelf.pages[key])
     return {"pages": count, "shown": shown}
 
 
