@@ -7,7 +7,7 @@ order: 1
 
 ## 观察
 
-[[样品]] 是观察对象。乙醇 ethanol 的结构如下。
+[[样品]] 是观察**对象**。乙醇 ethanol 的结构如下。
 
 ```molecule
 smiles: CCO
@@ -25,3 +25,5 @@ samples = {"ethanol": "CCO", "propanol": "CCCO", "butanol": "CCCCO", "pentanol":
 ## 资料来源
 
 中性测试样本。
+
+补充观察**对象**。

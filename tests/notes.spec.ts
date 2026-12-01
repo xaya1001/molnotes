@@ -388,11 +388,20 @@ test("notebook requests metadata and current body only, retries body, then lazil
       (note: Record<string, unknown>) => !("html" in note) && !("text" in note),
     ),
   ).toBe(true);
-  await page.goto("/notes/reader-test/first?q=ethanol");
+  await page.goto(
+    `/notes/reader-test/first?q=${encodeURIComponent("观察对象")}`,
+  );
   await expect(
     page.locator('.notes-hits a[href*="/reader-test/first"]'),
   ).toHaveCount(1);
-  await expect(page.locator("mark[data-match]").first()).toBeVisible();
+  const marks = page.locator(".compiled-prose mark[data-match]");
+  await expect(marks).toHaveText(["观察", "对象", "观察", "对象"]);
+  await expect(marks.first()).toBeInViewport();
+  const sources = page.locator("details.note-sources");
+  await expect(sources).not.toHaveAttribute("open");
+  await page.getByRole("button", { name: "下一处" }).click();
+  await expect(sources).toHaveAttribute("open", "");
+  await expect(marks.nth(2)).toBeInViewport();
   expect(requested).toContain("/api/index");
   await page.locator(".pager a").click();
   await expect(page).toHaveURL(/\/notes\/reader-test\/second$/);

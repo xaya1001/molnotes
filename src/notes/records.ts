@@ -7,13 +7,11 @@ interface Reading {
   section: string;
   read: boolean;
 }
+type StoredReading = Pick<Reading, "opened" | "read">;
 export const storageError = ref("");
 export const storageConflict = ref(false);
 export const reading = reactive<Record<string, Reading>>({});
-const sync =
-  recordSync<Record<string, Omit<Reading, "scroll" | "section">>>(
-    "/api/records/notes",
-  );
+const sync = recordSync<Record<string, StoredReading>>("/api/records/notes");
 const snapshot = () =>
   Object.fromEntries(
     Object.entries(reading).map(([path, { opened, read }]) => [
@@ -22,25 +20,35 @@ const snapshot = () =>
     ]),
   );
 let loaded = false;
+let loading = false;
 let dirty = false;
 let saving = false;
+const pending = new Map<string, Partial<StoredReading>>();
 export async function loadReading() {
+  if (loading) return;
+  loading = true;
   try {
     const value = await sync.load();
     for (const [path, item] of Object.entries(value))
       reading[path] = { ...item, ...readPosition(path) };
+    for (const [path, patch] of pending)
+      reading[path] = {
+        ...(reading[path] ?? { opened: 0, read: false, ...readPosition(path) }),
+        ...patch,
+      };
+    dirty ||= pending.size > 0;
+    pending.clear();
     loaded = true;
     storageError.value = "";
   } catch {
     storageError.value = "阅读记录读取失败，请重试。";
+  } finally {
+    loading = false;
   }
 }
 export async function retryReading(resolve = storageConflict.value) {
-  if (!loaded) {
-    await loadReading();
-    return;
-  }
-  if (saving) return;
+  if (!loaded) await loadReading();
+  if (!loaded || saving) return;
   saving = true;
   try {
     while (dirty) {
@@ -74,8 +82,13 @@ export async function retryReading(resolve = storageConflict.value) {
   }
 }
 export function saveReading(path: string, patch: Partial<Reading>) {
-  if (!loaded && (patch.opened !== undefined || patch.read !== undefined)) {
-    storageError.value = "阅读记录读取失败，请重试。";
+  const { opened, read } = patch;
+  const changesRecord = opened !== undefined || read !== undefined;
+  if (!loaded && changesRecord) {
+    const update = pending.get(path) ?? {};
+    if (opened !== undefined) update.opened = opened;
+    if (read !== undefined) update.read = read;
+    pending.set(path, update);
     return;
   }
   reading[path] = {
@@ -83,8 +96,7 @@ export function saveReading(path: string, patch: Partial<Reading>) {
     ...patch,
   };
   if (patch.scroll !== undefined) savePosition(path, reading[path]);
-  if (patch.opened !== undefined || patch.read !== undefined) {
-    dirty = true;
-    void retryReading(false);
-  }
+  if (!changesRecord) return;
+  dirty = true;
+  void retryReading(false);
 }
