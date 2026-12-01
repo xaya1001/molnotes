@@ -24,6 +24,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { promisify } from "node:util";
 import { buildSnapshot } from "../scripts/content/content-publish.ts";
+import { noteCommitDates } from "../scripts/content/content-files.ts";
 import {
   keptSnapshots,
   publishSnapshot,
@@ -198,13 +199,68 @@ test("publication uses each note's latest commit day in Shanghai when it follows
   await writeNote("before", "2026-01-02", "Sample");
   await writeNote("same", "2026-01-01", "Sample");
   await writeNote("revised", "2026-01-01", "Sample");
+  await writeNote("adopted", "2026-01-01", "Sample");
+  await writeNote("combined", "2026-01-01", "Sample");
   await commit("2026-01-01T00:00:00Z");
+  const main = (await git("branch", "--show-current")).stdout.trim();
+  await git("branch", "side");
   await writeNote("revised", "2026-01-01", "New paragraph");
+  await writeNote("combined", "2026-01-01", "Main paragraph");
   await commit("2026-01-01T16:30:00Z");
   await writeFile(join(repo, "README.md"), "Unrelated change");
   await commit("2026-01-03T00:00:00Z");
+  await git("checkout", "side");
+  await writeNote("adopted", "2026-01-01", "From side");
+  await writeNote("combined", "2026-01-01", "Side paragraph");
+  await commit("2026-01-04T00:00:00Z");
+  await git("checkout", main);
+  await assert.rejects(
+    git(
+      "-c",
+      "user.name=t",
+      "-c",
+      "user.email=t@example.invalid",
+      "merge",
+      "--no-commit",
+      "side",
+    ),
+    { code: 1 },
+  );
+  assert.ok(
+    (await git("ls-files", "-u", "--", "content/notes/sample/combined.md"))
+      .stdout,
+  );
+  await writeNote("combined", "2026-01-01", "Merged paragraph");
+  await commit("2026-01-05T00:00:00Z");
 
-  const name = await publishSnapshot(contentRoot, releases);
+  const head = (await git("rev-parse", "HEAD")).stdout.trim();
+  const files = ["before", "same", "revised", "adopted", "combined"].map(
+    (slug) => `notes/sample/${slug}.md`,
+  );
+  const dates = await noteCommitDates(contentRoot, head, files);
+  const shanghai = new Intl.DateTimeFormat("en-CA", {
+    dateStyle: "short",
+    timeZone: "Asia/Shanghai",
+  });
+  for (const file of files) {
+    const { stdout } = await git(
+      "-C",
+      contentRoot,
+      "log",
+      "-1",
+      "--format=%ct",
+      head,
+      "--",
+      file,
+    );
+    assert.equal(
+      dates.get(file),
+      shanghai.format(Number(stdout.trim()) * 1000),
+      file,
+    );
+  }
+
+  const { name } = await publishSnapshot(contentRoot, releases);
   const snapshot: Snapshot = JSON.parse(
     await readFile(join(releases, name, "snapshot.json"), "utf8"),
   );
@@ -212,6 +268,8 @@ test("publication uses each note's latest commit day in Shanghai when it follows
     snapshot.notes.map(({ slug, compiled }) => [slug, compiled]),
   );
   assert.equal(bySlug.get("revised")?.updated, "2026-01-02");
+  assert.equal(bySlug.get("adopted")?.updated, "2026-01-04");
+  assert.equal(bySlug.get("combined")?.updated, "2026-01-05");
   assert.equal("updated" in bySlug.get("same")!, false);
   assert.equal("updated" in bySlug.get("before")!, false);
 });
@@ -287,7 +345,9 @@ test("publish switches current to the committed snapshot, keeps five and rolls b
   // Older snapshots beyond the newest five are removed.
   const shelf = { materials, cache: join(root, "shelf-cache") };
   const publish = () =>
-    publishSnapshot(join(repo, "content"), releases, { shelf });
+    publishSnapshot(join(repo, "content"), releases, { shelf }).then(
+      ({ name }) => name,
+    );
   const published = [firstName];
   for (let i = 0; i < keptSnapshots; i++) {
     await commit();
@@ -328,8 +388,20 @@ test("publish switches current to the committed snapshot, keeps five and rolls b
   // A commit with several kept builds rolls back to the newest.
   await rollbackSnapshot(releases, commitOf(again));
   assert.equal(await current(), again);
+  await content(root, "publish", "--rollback", published.at(-1)!);
+  assert.equal(await current(), published.at(-1)!);
+  await rollbackSnapshot(releases, commitOf(again));
   await assert.rejects(rollbackSnapshot(releases, first), /no kept snapshot/);
   assert.equal(await current(), again);
+
+  const oldest = (await kept()).sort((a, b) =>
+    a.slice(41).localeCompare(b.slice(41)),
+  )[0];
+  await rollbackSnapshot(releases, oldest);
+  const receipt = (await content(root, "publish")).stdout;
+  assert.ok(receipt.split("\n").includes(`previous: ${oldest}`));
+  assert.ok((await kept()).includes(oldest));
+  assert.equal((await kept()).length, keptSnapshots);
 });
 
 test("a build that fails validation writes nothing", async (t) => {

@@ -150,7 +150,10 @@ marks:
 ```
 
 `npm run content:preview -- notes/<dir>[/<slug>] | sites/<slug>` 不发布，用当前 checkout 的组件把内容工作目录里这些单元的时间线、流程图、能量图和结构式在 1366 px 与 390 px 下各截一张图。
-缓存位于 `${XDG_CACHE_HOME:-${TMPDIR:-$HOME/.cache}}/molnotes`；截图默认写入其中的 `preview/`，也可用 `MOLNOTES_PREVIEW_DIR` 指定输出位置。
+缓存位于 `${XDG_CACHE_HOME:-${TMPDIR:-$HOME/.cache}}/molnotes`。
+截图默认写入其中的 `preview/`，每组完整单元路径各用一个输出目录，也可用 `MOLNOTES_PREVIEW_DIR` 指定输出位置。
+`npm run content -- cache:prune preview` 回收 `preview-build/` 中的前端构建产物，保留最近使用的三个干净版本。
+有预览在使用构建产物时，回收命令退出并报告缓存正在使用。
 命令输出截图路径、写法错误（文件与行号）和版面警告：标签或框重叠、引线穿过标签、标签离它的点过远、竖线穿过标签、图例与图重叠、连线穿过框或文字、连线文字与框重叠、框过窄（含文字每行平均不到约 5 个字或超过 6 行）、文字溢出、字号过小、图比版面宽、结构式渲染失败。
 专题中的 `figure-ref` 也参与预览；图库机理未指定 `frame` 时与页面内机理一起逐帧出图，保留箭头与解释。
 图库图示使用网站的诊断器，出现任一诊断或渲染失败时命令返回非零。
@@ -414,7 +417,16 @@ explanation: 两个加一个是三个。
 
 `npm run content -- build <输出目录>` 读取内容目录里的全部单元、`sources.json` 与 `glossary.json`，校验、解析引用并编译，把结果写成快照：`snapshot.json`（`format: 1`、`commit`、`builtAt`，以及 `topics`、`directories`、`notes`、`glossary`、`registry`、`assets`）和 `files/<单元>/<路径>`（内容资源原样复制，被引页渲染在 `<单元>/cited/`）。输出目录不能已存在；任何校验失败都不写出。`build` 不检查提交，`commit` 为 `null`。
 
-`npm run content -- publish` 要求内容目录在 HEAD 下没有未提交、未跟踪或被忽略的文件（构建前后各查一次），把 HEAD 的内容构建到 `MOLNOTES_CONTENT_RELEASES` 指定的发布根下的 `<提交号>-<构建时间>/`（构建时间为 UTC，如 `20261027T012345678Z`，每次构建一个新目录），完成后以一次 rename 把 `current` 换成指向它的相对软链，再删除旧快照，连同 `current` 指向的共保留最近 5 个。同一提交再次发布时另建一个快照，`current` 换到新目录，网站随之重新加载。`publish --rollback <提交号>`（可用只匹配一个提交的前缀）把 `current` 指回该提交保留着的最新快照，不构建。
+`npm run content -- publish` 要求内容目录在 HEAD 下没有未提交、未跟踪或被忽略的文件（构建前后各查一次），把 HEAD 的内容构建到 `MOLNOTES_CONTENT_RELEASES` 指定的发布根下的 `<提交号>-<构建时间>/`（构建时间为 UTC，如 `20261027T012345678Z`，每次构建一个新目录）。
+暂存时按内容哈希复用上一快照中仍可用的资产，复用文件以硬链接保留。
+构建成功后以一次 rename 把 `current` 换成指向它的相对软链，输出 `current` 和已有的 `previous` 快照名，连同这两个快照在内共保留最多 5 个。
+同一提交再次发布时另建一个快照，`current` 换到新目录，网站随之重新加载。
+`publish --rollback <完整快照名>` 直接切换到指定的保留快照。
+`publish --rollback <提交号>`（可用只匹配一个提交的前缀）选择该提交保留着的最新快照。
+两种回滚都无需重新构建。
+
+`npm run content -- cache:prune proofs` 清理 `${XDG_CACHE_HOME:-$HOME/.cache}/molnotes/figure-proofs`，保留最近使用的 10,000 个准备键和 10,000 个诊断键，以及保留的准备键仍引用的文件。
+旧格式和失去引用的缓存文件一并移除，有构建正在使用此缓存时回收命令退出。
 
 内容目录可以是 Git 仓库的根目录，也可以是仓库里的一个子目录，正文、JSON 与资源文件都提交；`publish` 在内容目录不在 Git 工作树里时报错退出。提交号属于整个仓库，内容目录以外的改动不影响发布，未提交文件按仓库根目录的相对路径列出。发布根下除快照目录与 `current` 外只有发布过程中的临时目录；网站的 `MOLNOTES_CONTENT_SNAPSHOT` 指向 `current`。
 
@@ -426,7 +438,9 @@ explanation: 两个加一个是三个。
 git diff --word-diff=plain --word-diff-regex='[A-Za-z0-9_]+|[^[:space:]]' main...<分支> -- '*.md'
 ```
 
-回滚是 `publish --rollback <提交号>` 把 `current` 指回上一个快照，或 `git revert <提交>` 后重新 `publish`。构建失败不写出快照，所以不需要先试发布。在浏览器里操作专题交互会写入学习记录，本地试用时让 `MOLNOTES_RECORDS_FILE` 指向临时文件，不能用线上的记录文件。
+从本次发布回滚时，把回执的 `previous` 值传给 `publish --rollback`，也可以 `git revert <提交>` 后重新 `publish`。
+构建失败不写出快照，所以不需要先试发布。
+在浏览器里操作专题交互会写入学习记录，本地试用时让 `MOLNOTES_RECORDS_FILE` 指向临时文件，不能用线上的记录文件。
 
 ## 学习记录
 

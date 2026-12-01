@@ -4,6 +4,11 @@ import { writerCommand } from "./content/writer.ts";
 import { setting } from "../shared/settings.ts";
 import { buildSnapshot } from "./content/content-publish.ts";
 import { contentRequests } from "./content/requests.ts";
+import { pruneFigureProofCache } from "./content/figure-proof-cache.ts";
+import {
+  previewCacheRoot,
+  prunePreviewBuilds,
+} from "./content/preview-cache.ts";
 import {
   writeSnapshot,
   publishSnapshot,
@@ -11,11 +16,12 @@ import {
 } from "./content/content-snapshot.ts";
 
 const usage =
-  "Usage: content build <output> | publish [--rollback <commit>] | todo [<unit>] | series <directory> | check <page> [--glossary-additions <json>] [--figure-base <commit>]";
+  "Usage: content build <output> | publish [--rollback <commit-or-snapshot>] | cache:prune <proofs|preview> | todo [<unit>] | series <directory> | check <page> [--glossary-additions <json>] [--figure-base <commit>]";
 const [command, ...args] = process.argv.slice(2);
 const valid = {
   build: args.length === 1,
   publish: args.length === 0 || (args.length === 2 && args[0] === "--rollback"),
+  "cache:prune": args.length === 1 && ["proofs", "preview"].includes(args[0]),
   todo: args.length <= 1,
   series: args.length === 1,
   check: args.length >= 1,
@@ -30,7 +36,13 @@ try {
     "molnotes",
     "figure-proofs",
   );
-  if (["series", "check"].includes(command)) {
+  if (command === "cache:prune") {
+    const removed =
+      args[0] === "proofs"
+        ? await pruneFigureProofCache(figureCache)
+        : await prunePreviewBuilds(join(previewCacheRoot(), "preview-build"));
+    console.log(JSON.stringify({ removed }));
+  } else if (["series", "check"].includes(command)) {
     await writerCommand(setting("MOLNOTES_CONTENT_DIR"), command, args);
   } else if (command === "todo") {
     for (const request of await contentRequests(
@@ -53,7 +65,7 @@ try {
     );
     console.log(`current: ${name}`);
   } else {
-    const name = await publishSnapshot(
+    const { name, previous } = await publishSnapshot(
       setting("MOLNOTES_CONTENT_DIR"),
       setting("MOLNOTES_CONTENT_RELEASES"),
       {
@@ -61,6 +73,7 @@ try {
       },
     );
     console.log(`current: ${name}`);
+    if (previous) console.log(`previous: ${previous}`);
   }
 } catch (error) {
   console.error((error as Error).message);

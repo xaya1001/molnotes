@@ -1,10 +1,18 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtemp, mkdir, readFile, rm, stat } from "node:fs/promises";
+import {
+  mkdtemp,
+  mkdir,
+  readFile,
+  rm,
+  stat,
+  writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import test, { type TestContext } from "node:test";
 import { assetResource, assetStage } from "../scripts/content/asset-stage.ts";
+import { sha256 } from "../shared/assets.ts";
 
 async function temporary(t: TestContext) {
   const previous = process.env.TMPDIR;
@@ -27,6 +35,28 @@ test("disposing a stage removes its directory", async (t) => {
   assert.deepEqual(await readFile(file), bytes);
   await stage.dispose();
   await assert.rejects(stat(dirname(file)), { code: "ENOENT" });
+});
+
+test("the stage pins an unchanged asset and writes bytes when its old file is unavailable", async (t) => {
+  const root = await temporary(t);
+  const reused = Buffer.from("unchanged");
+  const fresh = Buffer.from("changed");
+  const oldFile = join(root, "old");
+  const missing = join(root, "missing");
+  await writeFile(oldFile, reused);
+  const stage = await assetStage({
+    previousAssets: new Map([
+      [sha256(reused), [missing, oldFile]],
+      [sha256(fresh), [missing]],
+    ]),
+  });
+  t.after(stage.dispose);
+  const reusedFile = await stage.save(reused, sha256(reused));
+  assert.equal((await stat(reusedFile.file)).ino, (await stat(oldFile)).ino);
+  await rm(oldFile);
+  assert.deepEqual(await readFile(reusedFile.file), reused);
+  const freshFile = await stage.save(fresh, sha256(fresh));
+  assert.deepEqual(await readFile(freshFile.file), fresh);
 });
 
 test("a new stage reaps a killed build after an hour of inactivity", async (t) => {

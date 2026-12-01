@@ -3,7 +3,12 @@ import { compileUnit } from "./compile-unit.ts";
 import { readChemicalLibrary, libraryUsage } from "./chemical-library.ts";
 import { verifyLibraryFigures } from "./figure-build.ts";
 import { rejectContentRequests } from "./requests.ts";
-import { assetStage, type AssetStage, type AssetBytes } from "./asset-stage.ts";
+import {
+  assetStage,
+  type AssetStage,
+  type AssetStageOptions,
+  type AssetBytes,
+} from "./asset-stage.ts";
 import type { TopicBlock } from "../../src/ui/topic/blocks.ts";
 import {
   validateChapterTerms,
@@ -413,9 +418,14 @@ async function build(
 /** A caller writes the result with writeSnapshot, or disposes its staged files. */
 export async function buildSnapshot(
   root: string,
-  options: { shelf?: Shelf; commit?: string | null; figureCache?: string } = {},
+  options: {
+    shelf?: Shelf;
+    commit?: string | null;
+    figureCache?: string;
+    assetStage?: AssetStageOptions;
+  } = {},
 ) {
-  const stage = await assetStage();
+  const stage = await assetStage(options.assetStage);
   try {
     return { ...(await build(root, options, stage)), dispose: stage.dispose };
   } catch (error) {

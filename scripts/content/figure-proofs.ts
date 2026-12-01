@@ -21,6 +21,7 @@ import type { AssetStage } from "./asset-stage.ts";
 import { logTiming } from "../../shared/stage-timing.ts";
 import { diagnosticMarksLayer } from "../../src/ui/library/diagnostic-marks.ts";
 import { figureDiagnosticScale } from "../figure-diagnostics.ts";
+import { withDirectoryLock } from "./directory-lock.ts";
 
 export interface ProofRunner {
   prepare(reference: FigureReference, slot: number): Promise<PreparedFigure>;
@@ -43,7 +44,17 @@ export interface ProofOptions {
   createRunner(): Promise<ProofRunner>;
   onStats?(stats: ProofStats): void;
 }
-export async function verifyFigureProofs(
+export function verifyFigureProofs(
+  library: Library,
+  references: FigureReference[],
+  options: ProofOptions,
+) {
+  return withDirectoryLock(options.directory, "shared", () =>
+    verifyCachedFigureProofs(library, references, options),
+  );
+}
+
+async function verifyCachedFigureProofs(
   library: Library,
   references: FigureReference[],
   options: ProofOptions,
