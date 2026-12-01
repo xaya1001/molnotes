@@ -131,6 +131,7 @@ export function diagnosticMarksLayer(
   const items: string[] = [];
   for (let index = 0; index < diagnostics.length; index++) {
     const diagnostic = diagnostics[index];
+    if (diagnostic.cardWidths) continue;
     const label = String(index + 1);
     const box = resolveBoxes(observation, boxesById, diagnostic.elements);
     if (box) {

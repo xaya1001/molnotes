@@ -1701,11 +1701,11 @@ test("scene preparation handles reaction, route and mechanism fixtures without a
   }
 });
 
-test("worker preparation and diagnostics agree with direct Node execution", async () => {
+test("worker preparation diagnoses every branched route layout", async () => {
   const compiled = await compileFigure(
     parse(
       await readFile(
-        new URL("./fixtures/figures/mechanism.yaml", import.meta.url),
+        new URL("./fixtures/figures/branched.yaml", import.meta.url),
         "utf8",
       ),
     ),
@@ -1743,10 +1743,70 @@ test("worker preparation and diagnostics agree with direct Node execution", asyn
       style,
       Math.max(geometry.minimumScale, Math.min(1, 1318 / geometry.width)),
     );
+    assert.equal(expectedDiagnostics.length, 0);
+    for (const plan of cardPlans!) {
+      const direct = figureGeometryDiagnostics(
+        plan.geometry,
+        style,
+        plan.scale,
+      );
+      if (plan.width === 334)
+        assert.deepEqual(
+          direct.map(({ code }) => code),
+          ["LABEL_OVERLAP", "ARROW_HEAD_ARROW_OVERLAP"],
+        );
+      expectedDiagnostics.push(
+        ...direct.map((diagnostic) => ({
+          ...diagnostic,
+          cardWidths: [plan.width],
+        })),
+      );
+    }
     assert.deepEqual(prepared.diagnostics, expectedDiagnostics);
     assert.deepEqual(await pool.diagnose(geometry, 0), expectedDiagnostics);
   } finally {
     await pool.close();
+  }
+});
+
+test("coincident atom and bond IDs are distinct from multiple strokes of one bond", async () => {
+  for (const smiles of ["CCCC", "C1CC2CCC1C2", "CC#CC=C"]) {
+    const { entries } = await compileFigure({
+      kind: "scheme",
+      states: { first: { compounds: { a: smiles } } },
+      arrows: {},
+    });
+    const compound = Object.values(entries).find(
+      (entry) => entry.kind === "compound",
+    )!;
+    if (smiles === "CCCC") {
+      const [a, b, c, d] = compound.atomIds;
+      compound.layout.pins = {
+        [a]: { x: -1, y: 0 },
+        [b]: { x: 0, y: 0 },
+        [c]: { x: 0.5, y: 0.866 },
+        [d]: { x: 0, y: 0 },
+      };
+    }
+    const geometry = await prepareFigure(
+      entries,
+      { ref: compound.id },
+      { toolkit, fonts, style },
+    );
+    const overlaps = figureGeometryDiagnostics(geometry, style).filter(
+      ({ code }) => code === "ATOM_OVERLAP" || code === "BOND_OVERLAP",
+    );
+    if (smiles === "CCCC") {
+      const [atom, bond] = overlaps;
+      assert.deepEqual(
+        overlaps.map(({ code }) => code),
+        ["ATOM_OVERLAP", "BOND_OVERLAP"],
+      );
+      assert.deepEqual(atom.elements.sort(), ["compound:a2", "compound:a4"]);
+      assert.deepEqual(bond.elements.sort(), ["compound:b1", "compound:b2"]);
+    } else {
+      assert.deepEqual(overlaps, []);
+    }
   }
 });
 

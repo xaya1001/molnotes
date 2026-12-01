@@ -240,7 +240,7 @@ export async function compileFigure(
   inputValue: unknown,
   existing: Library = {},
   sourceKey = "example",
-  options: { style?: FigureStyle } = {},
+  options: { style?: FigureStyle; validatedLibrary?: boolean } = {},
 ) {
   if (isObject(inputValue) && inputValue.kind === "conformation") {
     validateConformationSpec(inputValue, "figure", [
@@ -279,7 +279,10 @@ export async function compileFigure(
     delete entry.bond;
     delete entry.width;
     validateLibraryEntry(entry);
-    const entries = { ...structuredClone(existing), [id]: entry };
+    const entries = {
+      ...(options.validatedLibrary ? existing : structuredClone(existing)),
+      [id]: entry,
+    };
     return {
       entries,
       reference: { ref: id },
@@ -292,9 +295,12 @@ export async function compileFigure(
   const { input, warnings } = validateFigureInput(inputValue);
   const review: string[] = [];
   const rd = await moleculeToolkit(),
-    entries: Library = structuredClone(existing),
+    entries: Library = options.validatedLibrary
+      ? { ...existing }
+      : structuredClone(existing),
     generated = new Set<string>();
-  for (const entry of Object.values(entries)) finishFigureEntry(entry);
+  if (!options.validatedLibrary)
+    for (const entry of Object.values(entries)) finishFigureEntry(entry);
   const previous = Object.values(entries).find(
     (e) =>
       (("id" in input && e.id === input.id) || e.sourceKey === sourceKey) &&
@@ -357,7 +363,7 @@ export async function compileFigure(
       flip: input.flip,
     });
     entries[id] = entry;
-    validateLibrary(entries);
+    validateLibrary(entries, options.validatedLibrary ? [id] : undefined);
     return {
       entries,
       generated: [id],
@@ -408,7 +414,11 @@ export async function compileFigure(
       spec = { ...spec, smiles: target.smiles };
     }
     if (spec.template) {
-      const cid = binding?.ref ?? `cnf_${sourceKey}_${figureKey(where)}`;
+      const saved = binding && entries[binding.ref];
+      const cid =
+        saved?.kind === "conformation" && saved.owner === id
+          ? saved.id
+          : `cnf_${sourceKey}_${figureKey(where)}`;
       const compound: Conformation = {
         template: spec.template,
         subs: spec.subs,
@@ -487,6 +497,12 @@ export async function compileFigure(
               );
         entries[cid] = compound;
         generated.add(cid);
+      } else if (
+        options.validatedLibrary &&
+        compound === existing[compound.id]
+      ) {
+        compound = structuredClone(compound);
+        entries[compound.id] = compound;
       }
       let variant: string | undefined;
       const abbreviations = figureAbbreviations(
@@ -1098,6 +1114,94 @@ export async function compileFigure(
     resolved.variant = variant;
   }
 
+  const eventRefs = (text: string) =>
+    [...text.matchAll(/(?:([^\s,():]+):)?(\d+)/g)].map((m) => ({
+      local: m[1] ?? "structure",
+      number: Number(m[2]),
+    }));
+
+  function compileStateLabels(
+    labels: SchemeState["labels"],
+    resolved: Map<string, Resolved>,
+    where: string,
+  ): NonNullable<Scene["labels"]> {
+    if (!labels?.length) return [];
+    const atom = (key: string): AtomRef => {
+      const split = key.lastIndexOf(":");
+      const local = split < 0 ? "structure" : key.slice(0, split);
+      const number = key.slice(split + 1);
+      const id = resolved.get(local)?.atoms.get(Number(number));
+      if (!id || String(Number(number)) !== number)
+        throw new Error(`${where}: unknown atom ${key}`);
+      return { molecule: local, atom: id };
+    };
+    const labelContext = createFigureScene(style, templateFonts);
+    return labels.map((label) => {
+      const at = atom(label.at),
+        r = resolved.get(at.molecule)!;
+      if (!isChemical(r))
+        throw new Error(`${where}.labels: requires a chemical atom`);
+      let offset = label.offset ?? { x: 0, y: 0 };
+      if (
+        !label.offset &&
+        (label.kind === "text" || label.kind === "partialCharge")
+      ) {
+        const molecule = openMolecule(rd, r.compound.smiles);
+        try {
+          const index = r.compound.atomIds.indexOf(at.atom),
+            points = placedCoordinates(
+              rd,
+              r.compound,
+              layoutOf(r),
+              -(r.spec.rot ?? 0) + (r.spec.flip === "v" ? 180 : 0),
+              !!r.spec.flip,
+            );
+          const angles = graphOf(molecule)
+            .bonds.flatMap((b) =>
+              b.atoms.includes(index)
+                ? [b.atoms.find((i) => i !== index)!]
+                : [],
+            )
+            .map(
+              (i) =>
+                (Math.atan2(
+                  -(points[i].y - points[index].y),
+                  points[i].x - points[index].x,
+                ) +
+                  2 * Math.PI) %
+                (2 * Math.PI),
+            )
+            .sort((a, b) => a - b);
+          const gaps = angles.map((angle, i) => ({
+            angle,
+            gap:
+              angles[(i + 1) % angles.length] +
+              (i === angles.length - 1 ? 2 * Math.PI : 0) -
+              angle,
+          }));
+          const largest = gaps.sort((a, b) => b.gap - a.gap)[0],
+            angle = largest ? largest.angle + largest.gap / 2 : -Math.PI / 2;
+          const width =
+            labelContext.textWidth(words(label.text), "var(--chemical-font)") /
+            labelContext.token("--chemical-bond");
+          offset = {
+            x: Math.cos(angle) * (0.8 + width / 2),
+            y: Math.sin(angle) * 1.1,
+          };
+        } finally {
+          molecule.delete();
+        }
+      }
+      return {
+        id: String(label.id),
+        at,
+        kind: label.kind,
+        offset,
+        ...(label.text === undefined ? {} : { text: String(label.text) }),
+      };
+    });
+  }
+
   async function compileState(
     state: SchemeState,
     where: string,
@@ -1109,11 +1213,6 @@ export async function compileFigure(
     const resolved = new Map<string, Resolved>();
     const cells: PanelCell[] = [];
     const compounds = Object.entries(state.compounds ?? {});
-    const eventRefs = (text: string) =>
-      [...text.matchAll(/(?:([^\s,():]+):)?(\d+)/g)].map((m) => ({
-        local: m[1] ?? "structure",
-        number: Number(m[2]),
-      }));
     for (const [local, raw] of compounds) {
       const location = where + "/" + local;
       const spec = asStructure(raw);
@@ -1288,73 +1387,10 @@ export async function compileFigure(
       if (!value) throw new Error(`${where}: unknown atom ${key}`);
       return value;
     };
-    const labelContext = createFigureScene(style, await loadFigureFonts());
-    for (const label of state.labels ?? []) {
-      const at = atom(label.at),
-        r = resolved.get(at.molecule)!;
-      if (!isChemical(r))
-        throw new Error(`${where}.labels: requires a chemical atom`);
-      let offset = label.offset ?? { x: 0, y: 0 };
-      if (
-        !label.offset &&
-        (label.kind === "text" || label.kind === "partialCharge")
-      ) {
-        const molecule = openMolecule(rd, r.compound.smiles);
-        try {
-          const index = r.compound.atomIds.indexOf(at.atom),
-            points = placedCoordinates(
-              rd,
-              r.compound,
-              layoutOf(r),
-              -(r.spec.rot ?? 0) + (r.spec.flip === "v" ? 180 : 0),
-              !!r.spec.flip,
-            );
-          const angles = graphOf(molecule)
-            .bonds.flatMap((b) =>
-              b.atoms.includes(index)
-                ? [b.atoms.find((i) => i !== index)!]
-                : [],
-            )
-            .map(
-              (i) =>
-                (Math.atan2(
-                  -(points[i].y - points[index].y),
-                  points[i].x - points[index].x,
-                ) +
-                  2 * Math.PI) %
-                (2 * Math.PI),
-            )
-            .sort((a, b) => a - b);
-          const gaps = angles.map((angle, i) => ({
-            angle,
-            gap:
-              angles[(i + 1) % angles.length] +
-              (i === angles.length - 1 ? 2 * Math.PI : 0) -
-              angle,
-          }));
-          const largest = gaps.sort((a, b) => b.gap - a.gap)[0],
-            angle = largest ? largest.angle + largest.gap / 2 : -Math.PI / 2;
-          const width =
-            labelContext.textWidth(words(label.text), "var(--chemical-font)") /
-            labelContext.token("--chemical-bond");
-          offset = {
-            x: Math.cos(angle) * (0.8 + width / 2),
-            y: Math.sin(angle) * 1.1,
-          };
-        } finally {
-          molecule.delete();
-        }
-      }
+    for (const label of compileStateLabels(state.labels, resolved, where))
       cells
-        .find((cell) => cell.key === at.molecule)!
-        .scene.labels!.push({
-          id: String(label.id),
-          at,
-          kind: label.kind,
-          offset,
-          ...(label.text === undefined ? {} : { text: String(label.text) }),
-        });
-    }
+        .find((cell) => cell.key === label.at.molecule)!
+        .scene.labels!.push(label);
 
     const bonds = (state.partialBonds ?? []).map(({ from, to, order }) => ({
       atoms: [atom(from), atom(to)] as [AtomRef, AtomRef],
@@ -1768,6 +1804,18 @@ export async function compileFigure(
               enclose: [...(spec.enclose ?? []), ...authoredEnclosures],
             },
             prefix + location,
+            {
+              electronic: (item.labels ?? [])
+                .filter(({ kind }) => kind !== "text")
+                .flatMap(({ at }) => eventRefs(at))
+                .filter((ref) => ref.local === local)
+                .map(({ number }) => number),
+              protected: (item.labels ?? [])
+                .filter(({ kind }) => kind === "text")
+                .flatMap(({ at }) => eventRefs(at))
+                .filter((ref) => ref.local === local)
+                .map(({ number }) => number),
+            },
           ),
         );
       }
@@ -1818,7 +1866,12 @@ export async function compileFigure(
       },
     ))
       generated.add(cid);
+    const labelsByState = new Map<string, NonNullable<Scene["labels"]>>();
+    const viewedItems = new Set(
+      Object.values(figure.views).flatMap(({ items }) => items),
+    );
     for (const [key, state] of Object.entries(source.states)) {
+      const resolved = new Map<string, Resolved>();
       graph.states[key].compounds = Object.fromEntries(
         Object.entries(state.compounds ?? {}).map(([local, input]) => {
           const location = key + "/" + local;
@@ -1826,6 +1879,7 @@ export async function compileFigure(
           const { variant } = asStructure(input);
           if (variant !== undefined)
             selectSavedVariant(r, variant, prefix + location);
+          resolved.set(local, r);
           return [
             local,
             {
@@ -1835,6 +1889,19 @@ export async function compileFigure(
           ];
         }),
       );
+      const where = prefix + key;
+      labelsByState.set(key, compileStateLabels(state.labels, resolved, where));
+      if (state.labels?.length || viewedItems.has(where)) {
+        const orientation = new Map(
+          [...resolved].map(([local, structure]) => [
+            where + "/" + local,
+            structure,
+          ]),
+        );
+        graph.states[key].scene = (
+          await compileState(state, where, undefined, orientation)
+        ).scene;
+      }
     }
     const resolve = (key: string) => {
       const r = structures.get(key) ?? textStates.get(key);
@@ -1982,6 +2049,14 @@ export async function compileFigure(
         const resolved = resolve(participant.sourceKey!);
         if (!("compound" in resolved))
           throw new Error("Enclosure requires structure");
+        const [state, local] = participant.sourceKey!.split("/");
+        for (const label of labelsByState.get(state) ?? [])
+          if (label.at.molecule === local)
+            scene.labels!.push({
+              ...label,
+              id: p.id + "/" + label.id,
+              at: { ...label.at, molecule: p.id },
+            });
         pushEnclosures(
           scene,
           resolved,
@@ -2083,7 +2158,10 @@ export async function compileFigure(
   await compileGraph(graphSource, figure.graph, "");
   figureRouteMetrics(figure);
   for (const gid of generated) finishFigureEntry(entries[gid]);
-  validateLibrary(entries);
+  validateLibrary(
+    entries,
+    options.validatedLibrary ? [...generated] : undefined,
+  );
   for (const gid of generated) {
     const entry = entries[gid];
     if (entry.kind === "compound") validateCompound(rd, entry);

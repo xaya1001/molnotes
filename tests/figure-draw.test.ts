@@ -5,6 +5,8 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { promisify } from "node:util";
 import { execFile } from "node:child_process";
+import { compileFigure } from "../scripts/figure-scene.ts";
+import { drawFigure } from "../scripts/figure-draw.ts";
 import { unescapedLocants } from "../scripts/figure-text-diagnostics.ts";
 import {
   diagnosticMarksLayer,
@@ -116,6 +118,106 @@ test("draw works without a content library, emits every frame and retains diagno
       ],
       options,
     ),
+  );
+  assert.match(await readFile(join(root, "drawing-2.svg"), "utf8"), /<svg/);
+  await writeFile(join(root, "drawing-9.svg"), "<svg/>");
+  await writeFile(source, "CCO\n");
+  await run(
+    process.execPath,
+    [
+      new URL("../scripts/figure-draw.ts", import.meta.url).pathname,
+      source,
+      "--out",
+      out,
+    ],
+    options,
+  );
+  assert.deepEqual((await readdir(root)).sort(), [
+    "drawing-9.svg",
+    "drawing.svg",
+    "figure.yaml",
+  ]);
+  assert.equal(await readFile(join(root, "drawing-9.svg"), "utf8"), "<svg/>");
+});
+
+test("reaction drawing and its named view retain state labels and validate anchors", async () => {
+  const label = {
+    id: "site",
+    at: "a:3",
+    kind: "text",
+    text: "Marker",
+    offset: { x: 0, y: -2 },
+  };
+  const input = {
+    kind: "scheme",
+    states: {
+      left: { compounds: { a: "[CH3:1][CH2:2][OH:3]" }, labels: [label] },
+      right: { compounds: { b: "CC=O" } },
+    },
+    arrows: {
+      step: { from: "left", to: "right", kind: "forward", role: "reaction" },
+    },
+    views: { left: { items: ["left"] } },
+  };
+  const { entries, reference } = await compileFigure(input);
+  const drawings = [];
+  for await (const drawing of drawFigure(entries, reference))
+    drawings.push(drawing);
+  assert.deepEqual(
+    drawings.map(({ reference }) => reference.frame),
+    [undefined, "left"],
+  );
+  for (const { svg } of drawings) {
+    assert.match(svg, /data-text="Marker"/);
+    assert.match(svg, /data-compound=/);
+  }
+  const entry = entries[reference.ref];
+  assert.equal(entry.kind, "figure");
+  delete entry.graph.states.left.scene;
+  await assert.rejects(
+    drawFigure(entries, { ...reference, frame: "left" }).next(),
+    /has no drawable content/,
+  );
+  await assert.rejects(
+    compileFigure({
+      ...input,
+      states: {
+        ...input.states,
+        left: { ...input.states.left, labels: [{ ...label, at: "a:99" }] },
+      },
+    }),
+    /unknown atom a:99/,
+  );
+});
+
+test("draw and lint report the branched route's 334 px card collisions", async () => {
+  const source = new URL("./fixtures/figures/branched.yaml", import.meta.url)
+    .pathname;
+  const { compileFigureFile } = await import("../scripts/figure-draw.ts");
+  const compiled = await compileFigureFile(source);
+  const { value } = await drawFigure(
+    compiled.entries,
+    compiled.reference,
+  ).next();
+  assert.ok(value);
+  assert.deepEqual(
+    value.diagnostics.map(({ code, cardWidths }) => [code, cardWidths]),
+    [
+      ["LABEL_OVERLAP", [334]],
+      ["ARROW_HEAD_ARROW_OVERLAP", [334]],
+    ],
+  );
+  await assert.rejects(
+    run(process.execPath, [
+      new URL("../scripts/figure-lint.ts", import.meta.url).pathname,
+      source,
+    ]),
+    (error: Error & { code: number; stdout: string }) => {
+      assert.equal(error.code, 1);
+      assert.match(error.stdout, /\[cards 334px\].*LABEL_OVERLAP/);
+      assert.match(error.stdout, /\[cards 334px\].*ARROW_HEAD_ARROW_OVERLAP/);
+      return true;
+    },
   );
 });
 

@@ -2,7 +2,7 @@ import { parentPort, workerData } from "node:worker_threads";
 import { prepareLibraryFigure } from "./figure-preparation.ts";
 import { parseFigureStyle } from "../src/ui/library/scene-geometry.ts";
 import { geometrySvg } from "../src/ui/library/geometry-tree.ts";
-import { diagnoseFigure } from "./figure-diagnostics.ts";
+import { diagnoseFigureLayouts } from "./figure-diagnostics.ts";
 import { sha256 } from "../shared/assets.ts";
 import {
   stableFigureValue,
@@ -39,7 +39,7 @@ parentPort!.on("message", async (work: FigureWork) => {
         style,
       );
       const svg = geometrySvg(geometry);
-      const diagnostics = diagnoseFigure(geometry, style);
+      const diagnostics = diagnoseFigureLayouts(geometry, style);
       const geometryBytes = encoder.encode(stableFigureValue(geometry));
       const geometryKey = sha256(stableFigureValue(geometry, geometryKeyOmit));
       const value: PreparedWorkerResult = {
@@ -53,7 +53,7 @@ parentPort!.on("message", async (work: FigureWork) => {
       };
       parentPort!.postMessage({ ok: true, value }, [geometryBytes.buffer]);
     } else {
-      const value = diagnoseFigure(work.geometry, style);
+      const value = diagnoseFigureLayouts(work.geometry, style);
       parentPort!.postMessage({ ok: true, value });
     }
   } catch (error) {

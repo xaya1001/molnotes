@@ -3,14 +3,14 @@ import {
   drawFigure,
   diagnosticLine,
 } from "./figure-draw.ts";
-import { readChemicalLibrary } from "./content/chemical-library.ts";
+import { readChemicalLibraryEntries } from "./content/chemical-library.ts";
 import { setting } from "../shared/settings.ts";
 import { figureProofReferences } from "./content/figure-proofs.ts";
 import { figureBuildRunner } from "./content/figure-build.ts";
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { loadFigureStyle } from "./figure-route.ts";
-import { diagnoseFigure } from "./figure-diagnostics.ts";
+import { diagnoseFigureLayouts } from "./figure-diagnostics.ts";
 import { figureChargeDiagnostics } from "./figure-chemistry-diagnostics.ts";
 import { figureLocantDiagnostics } from "./figure-text-diagnostics.ts";
 import { moleculeToolkit } from "../shared/molecule-toolkit.ts";
@@ -52,7 +52,9 @@ if (args.length && args[0] !== "--library") {
   const root = resolve(
     args[0] === "--library" ? args[1] : setting("MOLNOTES_CONTENT_DIR"),
   );
-  const { entries } = await readChemicalLibrary(root);
+  const { entries } = await readChemicalLibraryEntries(root, {
+    structuresOnly: true,
+  });
   for (const diagnostic of figureChargeDiagnostics(
     entries,
     await moleculeToolkit(),
@@ -80,7 +82,7 @@ if (args.length && args[0] !== "--library") {
         const result = await runner.prepare(reference, 0);
         if (result.kind !== "chemical") continue;
         const diagnostics =
-          result.diagnostics ?? diagnoseFigure(result.geometry!, style);
+          result.diagnostics ?? diagnoseFigureLayouts(result.geometry!, style);
         for (const diagnostic of diagnostics) {
           console.log(diagnosticLine(reference.ref, reference, diagnostic));
           count++;
