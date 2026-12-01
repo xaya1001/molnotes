@@ -2533,6 +2533,33 @@ export async function prepareFigure(
               ctx.remove(child);
       }
   }
+  const readableScale = (targetSvg: FigureGroup) =>
+    Math.max(
+      token("--chemical-min-bond") / B,
+      ...[
+        ...ctx
+          .nodes(
+            targetSvg,
+            (node) => ctx.data(node, "bondLengths") !== undefined,
+          )
+          .filter((node) => node.kind === "group"),
+      ].flatMap((molecule) => {
+        const lengths: number[] = JSON.parse(
+          ctx.data(molecule, "bondLengths")!,
+        );
+        return lengths.length
+          ? [token("--chemical-min-bond") / Math.min(...lengths)]
+          : [];
+      }),
+      ...[...ctx.nodes(targetSvg).filter((node) => node.kind === "text")].map(
+        (e) =>
+          token(
+            ctx.data(e, "script") !== undefined
+              ? "--chemical-min-script"
+              : "--chemical-min-text",
+          ) / e.fontSize,
+      ),
+    );
   const finalizeGeometry = (
     targetSvg: FigureGroup,
     targetWidth: number,
@@ -2568,39 +2595,13 @@ export async function prepareFigure(
     ctx.set(targetSvg, "viewBox", `0 0 ${w} ${h}`);
     ctx.set(targetSvg, "width", String(w));
     ctx.set(targetSvg, "height", String(h));
-    const minimumScale = Math.max(
-      token("--chemical-min-bond") / B,
-      ...[
-        ...ctx
-          .nodes(
-            targetSvg,
-            (node) => ctx.data(node, "bondLengths") !== undefined,
-          )
-          .filter((node) => node.kind === "group"),
-      ].flatMap((molecule) => {
-        const lengths: number[] = JSON.parse(
-          ctx.data(molecule, "bondLengths")!,
-        );
-        return lengths.length
-          ? [token("--chemical-min-bond") / Math.min(...lengths)]
-          : [];
-      }),
-      ...[...ctx.nodes(targetSvg).filter((node) => node.kind === "text")].map(
-        (e) =>
-          token(
-            ctx.data(e, "script") !== undefined
-              ? "--chemical-min-script"
-              : "--chemical-min-text",
-          ) / e.fontSize,
-      ),
-    );
     refreshGeometry(targetSvg);
     const geometry: FigureGeometry = {
       format: 1 as const,
       root: targetSvg,
       width: w,
       height: h,
-      minimumScale,
+      minimumScale: readableScale(targetSvg),
       atomPoints: targetAtomPoints,
       ...(targetCardPlan && { cardPlan: targetCardPlan }),
     };
@@ -2739,6 +2740,7 @@ export async function prepareFigure(
           structure: true,
         };
       }
+      const panelMinimumScale = readableScale(svg);
       const basePanels = options.cardWidths?.length
         ? new Map(
             [...panels.entries()].map(([id, p]) => [
@@ -2812,6 +2814,7 @@ export async function prepareFigure(
               measures,
               targetCardWidth,
               B,
+              panelMinimumScale,
               text,
               phone ? phoneArtworkWidth : undefined,
             )
@@ -2822,7 +2825,8 @@ export async function prepareFigure(
               scale: plan.scale,
               oversizedFrame: Object.values(measures).some(
                 ({ width }) =>
-                  width * (20 / B) > targetCardWidth! - cardInset(phone),
+                  width * panelMinimumScale >
+                  targetCardWidth! - cardInset(phone),
               ),
             }
           : undefined;

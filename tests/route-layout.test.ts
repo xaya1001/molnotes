@@ -105,6 +105,55 @@ test("a short branch reverses into a downward convergence when the product canno
   assert.ok(result.width <= 390);
 });
 
+test("vertically wrapped branches meet after both precursors without repeating structures", () => {
+  const result = layoutRoute(
+    [
+      step("one", ["a"], ["b"]),
+      step("two", ["b"], ["c"]),
+      step("three", ["d"], ["e"]),
+      step("four", ["c"], ["f"]),
+      step("join", ["f", "e"], ["g"]),
+    ],
+    { ...molecules, g: molecule("g") },
+    { ...options(250, true), card: { scale: 1, vertical: true } },
+  );
+  const structures = result.items.filter((item) => item.kind === "molecule");
+  assert.deepEqual(structures.map((item) => item.key).sort(), [..."abcdefg"]);
+  const arrows = result.items.filter((item) => item.kind === "arrow");
+  for (const arrow of arrows)
+    assert.ok(arrow.points![1].y > arrow.points![0].y);
+  const first = structures.find((item) => item.key === "f")!,
+    second = structures.find((item) => item.key === "e")!,
+    join = arrows.find((arrow) => arrow.step === "join")!.points![0];
+  assert.equal(first.at.y, second.at.y);
+  assert.ok(first.at.x + first.width < join.x && join.x < second.at.x);
+  assert.ok(
+    join.y > first.at.y + first.bottom && join.y > second.at.y + second.bottom,
+  );
+});
+
+test("an authored reactant separator setting retains all inputs and the product separator", () => {
+  for (const showPlus of [true, false]) {
+    const reaction = { ...step("one", ["a", "b"], ["c", "d"]), showPlus };
+    reaction.from[1].show = "plus";
+    const { items } = layoutRoute([reaction], molecules, options(500));
+    const structures = items.filter((item) => item.kind === "molecule");
+    assert.deepEqual(structures.map((item) => item.key).sort(), [..."abcd"]);
+    const separators = items.filter((item) => item.kind === "plus");
+    assert.equal(separators.length, showPlus ? 2 : 1);
+    const products = structures.filter((item) =>
+      ["c", "d"].includes(item.key!),
+    );
+    assert.ok(
+      separators.some(
+        (item) =>
+          products[0].at.x + products[0].width < item.at.x &&
+          item.at.x + item.width < products[1].at.x,
+      ),
+    );
+  }
+});
+
 test("downward arrows reserve side space for boxed reagents and their conditions", () => {
   const second = step("two", ["b", "d"], ["c"]);
   second.from[1].show = "box";

@@ -169,6 +169,7 @@ export async function compileGraphLayout(
   const measured = new Map<string, Map<string, Measured>>(),
     molecules: Record<string, RouteMolecule> = {},
     layoutSteps: RouteLayoutStep[] = [];
+  let minimumScale = ctx.token("--chemical-min-bond") / bond;
   for (const [id, edge] of edges) {
     const reaction = edge.drawing;
     const reactants = appearances(edge.from);
@@ -223,6 +224,7 @@ export async function compileGraphLayout(
         arrow: id,
       },
     );
+    minimumScale = Math.max(minimumScale, geometry.minimumScale);
     walkGeometry(geometry.root, (node, matrix) => {
       if (node.kind !== "group" || !node.attributes["data-compound"]) return;
       const id = node.attributes["data-molecule"],
@@ -342,6 +344,11 @@ export async function compileGraphLayout(
         prefix,
         heading,
       );
+      minimumScale = Math.max(
+        minimumScale,
+        horizontal?.minimumScale ?? 0,
+        vertical?.minimumScale ?? 0,
+      );
       const tail = Object.values(edge.via.arrows).find((edge) =>
         edge.from.some(({ state }) => state === middle.at(-1)?.id),
       );
@@ -380,6 +387,7 @@ export async function compileGraphLayout(
         ...(start?.outgoing?.[1].below ?? []),
       ],
       others: card ? undefined : edge.settings?.others,
+      showPlus: reaction.showPlus,
       turn: edge.via && turn === "wrap" ? "down" : turn,
       side: card
         ? (edge.placement?.arrow?.side ?? reaction.arrow.side)
@@ -394,6 +402,7 @@ export async function compileGraphLayout(
         molecules,
         width,
         bond,
+        minimumScale,
         text,
         width === phoneCardWidth && layoutSteps.some((step) => step.mechanism)
           ? width - cardInset(true)

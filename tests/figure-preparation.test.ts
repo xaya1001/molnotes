@@ -10,6 +10,7 @@ import { moleculeToolkit } from "../shared/molecule-toolkit.ts";
 import { prepareCompound } from "../shared/chemical-library/chemistry.ts";
 import { loadFigureFonts } from "../scripts/figure-fonts.ts";
 import { prepareFigure } from "../src/ui/library/prepare.ts";
+import { prepareLibraryFigure } from "../scripts/figure-preparation.ts";
 import { figureStyle as style } from "./fixtures/figures/style.ts";
 import { figureWorkerPool } from "../scripts/content/figure-worker-pool.ts";
 import { isFigureGeometry } from "../src/ui/library/geometry-contract.ts";
@@ -281,6 +282,36 @@ test("structure scale enlarges rendered bonds while preserving label size", asyn
   enlarged.labels.forEach((height, i) =>
     assert.ok(Math.abs(height - plain.labels[i]) < 0.01),
   );
+});
+
+test("card layouts keep short depicted bonds readable in routes and panel sequences", async () => {
+  for (const role of ["reaction", "elementary"]) {
+    const { entries, reference } = await compileFigure({
+      kind: "scheme",
+      states: {
+        before: { compounds: { structure: { smiles: "CCCCCCO", scale: 0.7 } } },
+        after: { compounds: { structure: { smiles: "CCCCCC=O", scale: 0.7 } } },
+      },
+      arrows: { next: { from: "before", to: "after", kind: "forward", role } },
+    });
+    const drawing = await prepareLibraryFigure(entries, reference, style);
+    assert.equal(drawing.cardPlans!.length, 3);
+    for (const plan of drawing.cardPlans!) {
+      const lengths: number[] = [];
+      walkGeometry(plan.geometry.root, (node, matrix) => {
+        const bonds = node.attributes["data-bond-lengths"];
+        if (bonds) {
+          const scale = Math.hypot(matrix[0], matrix[1]) * plan.scale;
+          for (const length of JSON.parse(bonds)) lengths.push(length * scale);
+        }
+      });
+      assert.ok(lengths.length > 0);
+      assert.ok(
+        Math.min(...lengths) >=
+          parseFloat(style.values["--chemical-min-bond"]) - 0.01,
+      );
+    }
+  }
 });
 
 test("fragment placement keeps vertical lone-pair clearances finite", async () => {

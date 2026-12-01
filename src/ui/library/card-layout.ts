@@ -13,6 +13,7 @@ export function chemicalCardLayout(
   molecules: Parameters<typeof layoutRoute>[1],
   width: number,
   bond: number,
+  minimumScale: number,
   text: (
     lines: string[],
     scale: number,
@@ -30,7 +31,13 @@ export function chemicalCardLayout(
       text: (lines, maxWidth) => text(lines, scale, maxWidth),
       card: { scale, vertical, artworkWidth },
     });
-  const scales = [28, 25.2, 22.4, 20].map((length) => length / bond);
+  const scales = [
+    ...new Set(
+      [28, 25.2, 22.4, 20].map((length) =>
+        Math.max(minimumScale, length / bond),
+      ),
+    ),
+  ];
   const candidates = scales.map((scale) => ({ scale, layout: place(scale) }));
   const horizontal = candidates
     .filter(
@@ -46,5 +53,10 @@ export function chemicalCardLayout(
     scales.at(-1)!,
     Math.min(scales[0], available / widest),
   );
-  return { scale, layout: place(scale, true) };
+  let vertical = { scale, layout: place(scale, true) };
+  for (const smaller of scales.filter((candidate) => candidate < scale)) {
+    if (vertical.layout.width * vertical.scale <= available + 1) break;
+    vertical = { scale: smaller, layout: place(smaller, true) };
+  }
+  return vertical;
 }
