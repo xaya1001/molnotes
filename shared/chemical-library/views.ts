@@ -1,4 +1,4 @@
-import type { FigureReference } from "./types.ts";
+import type { FigureCardPlan, FigureReference } from "./types.ts";
 
 const stable = (value: unknown): string =>
   JSON.stringify(value, (_key, item) =>
@@ -17,3 +17,16 @@ export const figureViewKey = (reference: FigureReference) =>
     numbers: reference.numbers,
     focus: reference.focus,
   });
+
+export function figureCardPlan(
+  attribute: (name: string) => string | null | undefined,
+): FigureCardPlan {
+  return {
+    width: Number(attribute("data-card-width")),
+    natural: Number(attribute("data-width")),
+    height: Number(attribute("data-height")),
+    scale: Number(attribute("data-scale")),
+    rows: Number(attribute("data-rows")),
+    oversizedFrame: attribute("data-oversized-frame") === "yes",
+  };
+}

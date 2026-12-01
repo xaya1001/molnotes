@@ -3,6 +3,8 @@ import {
   encoded,
   json,
   sendEncoded,
+  assetEncoding,
+  assetEncoders,
   body,
   type Encoded,
 } from "./http-response.ts";
@@ -90,7 +92,7 @@ export function createWebServer({
       if (req.method === "GET" && topicMatch) {
         const snapshot = await content();
         const topic = await snapshot.cached(path, async () => {
-          const value = readTopic(snapshot, topicMatch[1]);
+          const value = await readTopic(snapshot, topicMatch[1]);
           return value && json(value);
         });
         if (topic) sendEncoded(req, res, topic);
@@ -132,7 +134,7 @@ export function createWebServer({
       if (req.method === "GET" && noteMatch) {
         const snapshot = await content();
         const note = await snapshot.cached(path, async () => {
-          const value = readNote(snapshot, noteMatch[1], noteMatch[2]);
+          const value = await readNote(snapshot, noteMatch[1], noteMatch[2]);
           return value && json(value);
         });
         if (note) sendEncoded(req, res, note);
@@ -207,12 +209,33 @@ export function createWebServer({
           send(res, 404, { error: "资源不存在" });
           return;
         }
+        const negotiable =
+          asset.content_type === "image/svg+xml" &&
+          asset.path.endsWith(`/${asset.sha256}.svg`);
+        const encoding =
+          negotiable && method === "GET" && req.headers.range === undefined
+            ? assetEncoding(req.headers["accept-encoding"])
+            : "identity";
+        if (!encoding) {
+          res.writeHead(406, {
+            Vary: "Accept-Encoding",
+            "Cache-Control": "no-cache",
+          });
+          res.end();
+          return;
+        }
+        const encoder =
+          encoding === "identity" ? undefined : assetEncoders[encoding];
         const headers = {
-          ETag: `"${asset.sha256}"`,
+          ETag: encoder
+            ? `"${asset.sha256}-${encoder.tag}"`
+            : `"${asset.sha256}"`,
           "Accept-Ranges": "bytes",
           "Cache-Control": "no-cache",
           "Content-Type": asset.content_type,
           "X-Content-Type-Options": "nosniff",
+          ...(negotiable && { Vary: "Accept-Encoding" }),
+          ...(encoder && { "Content-Encoding": encoding }),
         };
         if (
           (req.headers["if-none-match"] ?? "")
@@ -245,7 +268,7 @@ export function createWebServer({
         const length = range ? range.end - range.start + 1 : size;
         const responseHeaders = {
           ...headers,
-          "Content-Length": length,
+          ...(!encoder && { "Content-Length": length }),
           ...(range
             ? { "Content-Range": `bytes ${range.start}-${range.end}/${size}` }
             : {}),
@@ -258,10 +281,12 @@ export function createWebServer({
         const handle = await open(snapshot.file(asset));
         try {
           res.writeHead(range ? 206 : 200, responseHeaders);
-          await pipeline(
-            handle.createReadStream({ ...range, autoClose: false }),
-            res,
-          );
+          const source = handle.createReadStream({
+            ...range,
+            autoClose: false,
+          });
+          if (encoder) await pipeline(source, encoder.stream(), res);
+          else await pipeline(source, res);
         } finally {
           await handle.close();
         }

@@ -10,6 +10,7 @@ import {
 } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { pageLibraryKey } from "../ui/library/client.ts";
+import { lazyFiguresKey } from "../ui/library/snapshot-svg.ts";
 import type { PageLibrary } from "../../shared/chemical-library/types.ts";
 import { api } from "../ui/api.ts";
 import { loadIndex } from "../ui/content-data.ts";
@@ -39,6 +40,7 @@ const note = computed(() => index.notes.find((n) => n.path === path.value));
 type PageData = { terms: Record<string, GlossaryTerm>; library: PageLibrary };
 const detail = ref<Note & PageData>();
 const directoryDetail = ref<NoteDirectory & PageData>();
+provide(lazyFiguresKey, true);
 provide(
   pageLibraryKey,
   () => detail.value?.library ?? directoryDetail.value?.library,

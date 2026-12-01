@@ -1,3 +1,5 @@
+import { readFile } from "node:fs/promises";
+import { publishedCardPlans } from "../../shared/chemical-library/published-card-plans.ts";
 import {
   contentFigureReferences,
   figureLibrarySubset,
@@ -170,29 +172,55 @@ export function contentCatalog(snapshot: LoadedSnapshot) {
   };
 }
 
-function pageLibrary(
-  library: PageLibrary,
+async function pageLibrary(
+  snapshot: LoadedSnapshot,
   references: Iterable<FigureReference>,
-): PageLibrary {
+): Promise<PageLibrary> {
+  const library: PageLibrary = snapshot.library;
   const ids = new Set<string>();
   const renders: NonNullable<PageLibrary["renders"]> = {};
   for (const reference of references) {
     ids.add(reference.ref);
     const key = figureViewKey(reference);
     const render = library.renders?.[key];
-    if (render) renders[key] = render;
+    if (!render || renders[key]) continue;
+    renders[key] = render;
+    // Earlier snapshots carry the responsive dimensions only in the SVG itself.
+    if (
+      !render.cardPlans &&
+      !reference.frame &&
+      library.entries[reference.ref].kind === "figure"
+    ) {
+      const asset = snapshot.asset(
+        "library",
+        render.asset.slice("/library/".length),
+      );
+      if (asset) {
+        const cardPlans = await snapshot.cached(
+          `card-plans:${asset.sha256}`,
+          async () => {
+            // A missing drawing still reports its own error when the reader reaches it.
+            const svg = await readFile(snapshot.file(asset)).catch(
+              () => undefined,
+            );
+            return svg && publishedCardPlans(svg);
+          },
+        );
+        if (cardPlans) renders[key] = { ...render, cardPlans };
+      }
+    }
   }
   return { entries: figureLibrarySubset(library.entries, [...ids]), renders };
 }
 
-export function readTopic(snapshot: LoadedSnapshot, slug: string) {
+export async function readTopic(snapshot: LoadedSnapshot, slug: string) {
   const topic = snapshot.topic(slug);
   return (
     topic && {
       ...topic.site,
       content: topic.content,
-      library: pageLibrary(
-        snapshot.library,
+      library: await pageLibrary(
+        snapshot,
         contentFigureReferences(topic.content, slug),
       ),
       citations: topic.citations,
@@ -201,7 +229,7 @@ export function readTopic(snapshot: LoadedSnapshot, slug: string) {
   );
 }
 
-export function readNote(
+export async function readNote(
   snapshot: LoadedSnapshot,
   directory: string,
   slug?: string,
@@ -213,8 +241,8 @@ export function readNote(
     compiled && {
       ...compiled,
       terms: proseTerms(snapshot, compiled.html),
-      library: pageLibrary(
-        snapshot.library,
+      library: await pageLibrary(
+        snapshot,
         noteFigureReferences(
           "diagrams" in compiled ? compiled.diagrams : undefined,
         ),

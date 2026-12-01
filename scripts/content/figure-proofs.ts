@@ -12,6 +12,7 @@ import {
   libraryDependencies,
 } from "../../shared/chemical-library/contract.ts";
 import { figureViewKey } from "../../shared/chemical-library/views.ts";
+import { publishedCardPlans } from "../../shared/chemical-library/published-card-plans.ts";
 import {
   figureProofCache,
   stableFigureValue,
@@ -196,6 +197,10 @@ async function verifyCachedFigureProofs(
           bytes,
           diagnostics,
           diagnosticMarks,
+          cardPlans:
+            library[job.reference.ref].kind === "figure" && !job.reference.frame
+              ? publishedCardPlans(svg)
+              : undefined,
         };
       } catch (error) {
         return {
@@ -241,6 +246,7 @@ async function verifyCachedFigureProofs(
         width: meta.width,
         height: meta.height,
         minimumScale: meta.minimumScale,
+        ...(result.cardPlans && { cardPlans: result.cardPlans }),
         diagnostics: result.diagnostics,
         ...(result.diagnosticMarks
           ? { diagnosticMarks: result.diagnosticMarks }

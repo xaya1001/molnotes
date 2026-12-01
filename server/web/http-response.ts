@@ -1,6 +1,12 @@
 import { createHash } from "node:crypto";
 import { promisify } from "node:util";
-import { brotliCompress, gzip, constants } from "node:zlib";
+import {
+  brotliCompress,
+  gzip,
+  constants,
+  createBrotliCompress,
+  createGzip,
+} from "node:zlib";
 import type {
   IncomingMessage,
   OutgoingHttpHeaders,
@@ -23,13 +29,43 @@ export function send(res: ServerResponse, status: number, value: unknown) {
   });
   res.end(JSON.stringify(value));
 }
+const brotliQuality = 5;
+const brotliOptions = {
+  params: { [constants.BROTLI_PARAM_QUALITY]: brotliQuality },
+};
 const compressors: Record<"br" | "gzip", (bytes: Buffer) => Promise<Buffer>> = {
-  br: (bytes) =>
-    promisify(brotliCompress)(bytes, {
-      params: { [constants.BROTLI_PARAM_QUALITY]: 5 },
-    }),
+  br: (bytes) => promisify(brotliCompress)(bytes, brotliOptions),
   gzip: promisify(gzip),
 };
+
+// Together with the source hash, the encoder version and settings identify
+// the exact streamed representation without buffering the file to hash it.
+export const assetEncoders = {
+  br: {
+    tag: `br-${process.versions.brotli}-q${brotliQuality}`,
+    stream: () => createBrotliCompress(brotliOptions),
+  },
+  gzip: { tag: `gzip-${process.versions.zlib}`, stream: () => createGzip() },
+};
+
+export function assetEncoding(header = "") {
+  const weights = new Map<string, number>();
+  for (const item of header.toLowerCase().split(",")) {
+    const match =
+      /^\s*(br|gzip|identity|\*)\s*(?:;\s*q=(0(?:\.\d{0,3})?|1(?:\.0{0,3})?))?\s*$/.exec(
+        item,
+      );
+    if (match) weights.set(match[1], Number(match[2] ?? 1));
+  }
+  const wildcard = weights.get("*");
+  const br = weights.get("br") ?? wildcard ?? 0;
+  const gzip = weights.get("gzip") ?? wildcard ?? 0;
+  const best = Math.max(br, gzip);
+  if (best > 0 && best >= (weights.get("identity") ?? 0))
+    return br >= gzip ? "br" : "gzip";
+  if ((weights.get("identity") ?? (wildcard === 0 ? 0 : 1)) > 0)
+    return "identity";
+}
 // A response body with its validator and compressed variants, built once and served many times.
 export async function encoded(
   bytes: Buffer,

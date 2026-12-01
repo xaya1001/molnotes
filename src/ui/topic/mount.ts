@@ -19,6 +19,7 @@ import { openCitation } from "./overlay.ts";
 import { provideCitations, type Citation } from "../citations.ts";
 import type { GlossaryTerm } from "../../../shared/glossary.ts";
 import { pageLibraryKey } from "../library/client.ts";
+import { lazyFiguresKey } from "../library/snapshot-svg.ts";
 import type { PageLibrary } from "../../../shared/chemical-library/types.ts";
 
 export interface TopicOptions {
@@ -71,6 +72,7 @@ export async function mountTopic(options: TopicOptions) {
     setup() {
       provideTopic(runtime);
       provide(pageLibraryKey, () => options.library);
+      provide(lazyFiguresKey, true);
       provideCitations({ citations: options.citations, open: openCitation });
       return () => h(TopicApp, { groups });
     },

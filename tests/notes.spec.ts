@@ -1,5 +1,13 @@
 import { putRecords } from "./helpers/records.ts";
 import { test, expect } from "./helpers/test.ts";
+import { figureViewKey } from "../shared/chemical-library/views.ts";
+import type { PageLibrary } from "../shared/chemical-library/types.ts";
+import { publishedCardPlans } from "../shared/chemical-library/published-card-plans.ts";
+import {
+  wideFigure,
+  wideRender,
+  wideSvg,
+} from "./helpers/responsive-figure.ts";
 test("aligned structures keep a triple-bond centre linear", async ({
   page,
 }) => {
@@ -408,6 +416,90 @@ test("notebook requests metadata and current body only, retries body, then lazil
   await expect(page.locator(".compiled-prose")).toBeVisible();
   expect(requested).toContain("/api/notes/reader-test/second");
 });
+
+for (const viewport of [
+  { width: 1366, height: 900 },
+  { width: 390, height: 844 },
+]) {
+  test(`offscreen chemical artwork loads on approach at ${viewport.width}px`, async ({
+    page,
+  }) => {
+    await page.setViewportSize(viewport);
+    const library: PageLibrary = await (
+      await page.request.get("/api/library")
+    ).json();
+    const near = { ref: "cmp_table_sample" };
+    const far = { ref: wideFigure.id, caption: "Wide sample" };
+    library.entries[far.ref] = wideFigure;
+    library.renders![figureViewKey(far)] = {
+      ...wideRender,
+      cardPlans: publishedCardPlans(wideSvg),
+    };
+    let requests = 0;
+    await page.route(`**${wideRender.asset}`, (route) => {
+      requests++;
+      return route.fulfill({ contentType: "image/svg+xml", body: wideSvg });
+    });
+    await page.route("**/api/notes/reader-test/first", async (route) => {
+      const body = await (await route.fetch()).json();
+      await route.fulfill({
+        json: {
+          ...body,
+          library,
+          molecules: [],
+          html:
+            '<div id="near"></div>' +
+            "<p>Reading sample.</p>".repeat(100) +
+            '<h2 id="section-far">Details</h2><div id="far"></div><p>End of sample.</p>',
+          sections: [{ id: "section-far", level: 2, title: "Details" }],
+          diagrams: [
+            { id: "near", kind: "library", reference: near },
+            { id: "far", kind: "library", reference: far },
+          ],
+        },
+      });
+    });
+    await page.goto("/notes/reader-test/first");
+    await expect(page.locator("#near svg")).toBeInViewport();
+    const figure = page.locator("#far figure");
+    const canvas = figure.getByRole("group", { name: wideFigure.title });
+    const caption = figure.locator("figcaption");
+    await expect(caption).toHaveText(far.caption);
+    expect(
+      await figure.evaluate((el) => el.getBoundingClientRect().top),
+    ).toBeGreaterThan(2 * viewport.height);
+    expect(requests).toBe(0);
+    await expect(canvas.locator("svg")).toHaveCount(0);
+    const reserved = await canvas.evaluate((el) => el.clientHeight);
+    expect(reserved).toBe(viewport.width === 390 ? 240 : 160);
+    if (viewport.width === 1366)
+      await page.locator('nav.section-toc a[href="#section-far"]').click();
+    else await canvas.scrollIntoViewIfNeeded();
+    await expect(canvas.locator("svg")).toBeInViewport();
+    expect(requests).toBe(1);
+    expect(await canvas.evaluate((el) => el.clientHeight)).toBe(reserved);
+    if (viewport.width === 390) {
+      await canvas.focus();
+      await page.keyboard.press("ArrowRight");
+      await expect
+        .poll(() => canvas.evaluate((el) => el.scrollLeft))
+        .toBeGreaterThan(0);
+    }
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth),
+    ).toBeLessThanOrEqual(viewport.width);
+    if (viewport.width === 1366) {
+      await page.goto("/notes/reader-test/first#section-far");
+      await expect(canvas.locator("svg")).toBeInViewport();
+    } else {
+      await page.reload();
+      await expect(canvas.locator("svg")).toBeInViewport();
+      await page.goto("/notes/reader-test/first?q=Details");
+      await expect(page.locator("#section-far mark")).toBeInViewport();
+      await expect(canvas.locator("svg")).toBeInViewport();
+    }
+  });
+}
 
 test("async body restores a direct hash and device reading position", async ({
   page,
