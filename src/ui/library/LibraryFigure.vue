@@ -3,7 +3,7 @@ import { computed, nextTick, shallowRef, ref, watch } from "vue";
 import type {
   Diagnostic,
   FigureReference,
-  LibrarySnapshot,
+  PageLibrary,
 } from "../../../shared/chemical-library/types.ts";
 import FigureCard from "../FigureCard.vue";
 import UiFigure from "../UiFigure.vue";
@@ -14,7 +14,7 @@ import { moleculeBondLength } from "../chemistry/drawing.ts";
 import { useFigureWidths } from "../figure-width.ts";
 
 const props = defineProps<{
-  library: LibrarySnapshot;
+  library: PageLibrary;
   reference: FigureReference;
   contained?: boolean;
   scale?: number;

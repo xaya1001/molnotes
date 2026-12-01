@@ -16,6 +16,7 @@ import { allRecords, openRecords, readRecord } from "../server/web/records.ts";
 import { createWebServer } from "../server/web/web.ts";
 import { publishSnapshot } from "./helpers/content-snapshot.ts";
 import type { Snapshot } from "../shared/snapshot.ts";
+import { figureViewKey } from "../shared/chemical-library/views.ts";
 
 const shelf = (root: string) => ({
   materials: resolve("tests/fixtures/shelf"),
@@ -74,9 +75,22 @@ test("published content, records and HTTP assets", async () => {
   });
   try {
     const prompt = "notes/reader-test/prompts/sample.svg.md";
-    const original = await readFile(
-      join(content, "notes/reader-test/first.md"),
-      "utf8",
+    const notePath = join(content, "notes/reader-test/first.md");
+    const original = await readFile(notePath, "utf8");
+    const ref = "cmp_table_sample";
+    const variant = { ref, variant: "reverse" };
+    await writeFile(
+      notePath,
+      [
+        original,
+        "```panels",
+        "mode: compare",
+        "items:",
+        `  - {title: A, text: One, ref: ${ref}, variant: reverse}`,
+        `  - {title: B, text: Two, ref: ${ref}, variant: reverse}`,
+        "```",
+        "",
+      ].join("\n"),
     );
     const snapshot = await serve(content, releases);
     server.listen(0, "127.0.0.1");
@@ -85,6 +99,16 @@ test("published content, records and HTTP assets", async () => {
     const call = (path: string, options?: RequestInit) =>
       fetch(base + path, options);
     assert.equal((await call("/healthz")).status, 200);
+    const full = await (await call("/api/library")).json();
+    const note = await (await call("/api/notes/reader-test/first")).json();
+    const view = figureViewKey(variant);
+    assert.ok(full.renders[figureViewKey({ ref })]);
+    assert.ok(full.renders[view]);
+    assert.deepEqual(note.library, {
+      entries: { [ref]: full.entries[ref] },
+      renders: { [view]: full.renders[view] },
+    });
+
     const reviewMetadata = await (await call("/api/review")).json();
     const searchIndex: ReturnType<typeof contentIndex> = await (
       await call("/api/index")
@@ -154,10 +178,7 @@ test("published content, records and HTTP assets", async () => {
       ).status,
       304,
     );
-    await writeFile(
-      join(content, "notes/reader-test/first.md"),
-      original + "\n重新发布后的段落。\n",
-    );
+    await writeFile(notePath, original + "\n重新发布后的段落。\n");
     await serve(content, releases);
     const notebook: ReturnType<typeof notebookIndex> = await (
       await call("/api/notes")

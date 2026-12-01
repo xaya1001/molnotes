@@ -26,6 +26,7 @@ import type {
 import { validateFigureReference } from "../../../shared/chemical-library/contract.ts";
 import { figureViewKey } from "../../../shared/chemical-library/views.ts";
 import LibraryFigure from "../../ui/library/LibraryFigure.vue";
+import { noteFigureReferences } from "../../../shared/chemical-library/references.ts";
 import { loadLibrary } from "../../ui/library/client.ts";
 import CompiledProse from "../../ui/CompiledProse.vue";
 import type {
@@ -111,13 +112,7 @@ function figureDiagnostics(figure: Shown) {
       : figure.kind === "panels"
         ? panelReferences(figure.panels)
         : figure.kind === "note"
-          ? (figure.preview.note.diagrams ?? []).flatMap((diagram) =>
-              diagram.kind === "library"
-                ? [diagram.reference]
-                : diagram.kind === "panels"
-                  ? panelReferences(diagram.panels)
-                  : [],
-            )
+          ? noteFigureReferences(figure.preview.note.diagrams)
           : [];
   return references.flatMap(
     (reference) =>

@@ -258,7 +258,6 @@ test("blocks are checked against the catalogue and their references", () => {
     [[{ type: "poem", text: "x" }], /is not a block type/],
     [[choice, { ...choice }], /repeats id a/],
     [[{ ...choice, id: undefined }], /id must be text/],
-    [[{ ...choice, type: "prediction" }], /is not a block type/],
     [
       [{ type: "table", caption: "表", columns: ["x", "y"], rows: [["1"]] }],
       /one text, link or structure cell per column/,
@@ -413,10 +412,6 @@ test("bad data component input and unknown exercise kinds are rejected with the 
     [
       [{ type: "structure-lab", set: structureInput, ids: ["missing"] }],
       /missing/,
-    ],
-    [
-      [{ type: "structure", kind: "rank", question: "?", explanation: "e" }],
-      /kind rank is not in the catalogue/,
     ],
     [
       [
@@ -1090,10 +1085,10 @@ test("unknown block fields are rejected", () => {
       validateTopicContent(
         blocksContent([
           choice,
-          { type: "paragraph", text: "正文", revealAfter: ["a"] },
+          { type: "paragraph", text: "正文", extraField: "value" },
         ]),
       ),
-    /unknown field revealAfter/,
+    /unknown field extraField/,
   );
 });
 

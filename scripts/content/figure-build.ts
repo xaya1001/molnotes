@@ -1,3 +1,4 @@
+import { figureLibrarySubset } from "../../shared/chemical-library/references.ts";
 import { conformations } from "../figure-template-data.ts";
 import { readFile, mkdtemp, rm } from "node:fs/promises";
 import { join } from "node:path";
@@ -17,11 +18,7 @@ import { figureDiagnosticScale } from "../figure-diagnostics.ts";
 import { parseFigureStyle } from "../../src/ui/library/scene-geometry.ts";
 import { figureFontFiles, nativeFigureFontFile } from "../figure-fonts.ts";
 import { figureWorkerPool } from "./figure-worker-pool.ts";
-import {
-  figureLibrarySubset,
-  verifyFigureProofs,
-  type ProofRunner,
-} from "./figure-proofs.ts";
+import { verifyFigureProofs, type ProofRunner } from "./figure-proofs.ts";
 import { stableFigureValue } from "./figure-proof-cache.ts";
 import {
   figureRendererFingerprint,

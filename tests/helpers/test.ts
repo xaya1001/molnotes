@@ -1,4 +1,4 @@
-import { test as base } from "@playwright/test";
+import { test as base, type Page, type Locator } from "@playwright/test";
 export * from "@playwright/test";
 
 // Each worker talks to its own server and records file.
@@ -9,3 +9,9 @@ export const test = base.extend({
     await use(`http://127.0.0.1:${port}/`);
   },
 });
+
+/** Save manual evidence on request. Playwright handles failure screenshots. */
+export async function captureEvidence(target: Page | Locator, path: string) {
+  if (process.env.MOLNOTES_CAPTURE_EVIDENCE === "1")
+    await target.screenshot({ path });
+}

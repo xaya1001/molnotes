@@ -164,14 +164,8 @@ test("cite renders neighbouring pages and extracts a whitelisted article", () =>
       middle.shown.map(({ page, size }) => [page, size]),
       [1, 2, 3, 4].map((page) => [page, [612, 792]]),
     );
-    assert.deepEqual(
-      start.shown.map(({ page }) => page),
-      [1, 2],
-    );
-    assert.deepEqual(
-      end.shown.map(({ page }) => page),
-      [3, 4],
-    );
+    assert.deepEqual(start.shown, middle.shown.slice(0, 2));
+    assert.deepEqual(end.shown, middle.shown.slice(2));
     assert.equal(
       readFileSync(middle.shown[0].image).subarray(8, 12).toString(),
       "WEBP",

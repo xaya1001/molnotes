@@ -1,7 +1,7 @@
 import { catalogSite, topicBase } from "../catalog.ts";
 import { problemField, topicProblems } from "./problem.ts";
 import { patentRecordFields } from "./patent-records.ts";
-import { defineComponent, h } from "vue";
+import { defineComponent, h, provide } from "vue";
 import { mountApp } from "../app.ts";
 import { defineTopicContent, type CheckedContent } from "./content.ts";
 import { provideTopic, type TopicExerciseRecords } from "./context.ts";
@@ -18,8 +18,11 @@ import TopicApp from "./TopicApp.vue";
 import { openCitation } from "./overlay.ts";
 import { provideCitations, type Citation } from "../citations.ts";
 import type { GlossaryTerm } from "../../../shared/glossary.ts";
+import { pageLibraryKey } from "../library/client.ts";
+import type { PageLibrary } from "../../../shared/chemical-library/types.ts";
 
 export interface TopicOptions {
+  library: PageLibrary;
   slug: string;
   /** The topic's content.json; checked against the shared contract when the topic mounts. */
   content: object;
@@ -67,6 +70,7 @@ export async function mountTopic(options: TopicOptions) {
     name: "TopicRoot",
     setup() {
       provideTopic(runtime);
+      provide(pageLibraryKey, () => options.library);
       provideCitations({ citations: options.citations, open: openCitation });
       return () => h(TopicApp, { groups });
     },

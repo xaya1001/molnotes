@@ -1,4 +1,4 @@
-import { test, expect } from "./helpers/test.ts";
+import { captureEvidence, test, expect } from "./helpers/test.ts";
 const screens =
   process.env.MOLNOTES_SCHEME_SCREENSHOTS ??
   "test-results/reaction-scheme-screens";
@@ -16,11 +16,11 @@ test("substrate scopes expose the complete scheme and expandable row product", a
   await scope.locator("summary").nth(1).click();
   await expect(scope.locator("details[open] svg.structure")).toHaveCount(1);
   await scope.scrollIntoViewIfNeeded();
-  await page.screenshot({ path: `${screens}/scope-desktop.png` });
+  await captureEvidence(page, `${screens}/scope-desktop.png`);
   await page.setViewportSize({ width: 390, height: 844 });
   await scope.scrollIntoViewIfNeeded();
   expect(
     await page.evaluate(() => document.documentElement.scrollWidth),
   ).toBeLessThanOrEqual(390);
-  await page.screenshot({ path: `${screens}/scope-phone.png` });
+  await captureEvidence(page, `${screens}/scope-phone.png`);
 });

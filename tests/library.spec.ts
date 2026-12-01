@@ -474,12 +474,10 @@ test("local numbers sit below the visible ink of folded groups", async ({
   await serveFigureViews(page, library, [
     { ref: compound.id, numbers: { compound: "4" } },
   ]);
-  await page.route("**/api/library", (route) =>
-    route.fulfill({ json: library }),
-  );
   await page.route("**/api/topics/minimal", async (route) => {
     const response = await route.fetch();
     const topic = await response.json();
+    topic.library = library;
     topic.content.chapters[0].blocks = [
       { type: "figure-ref", ref: compound.id, numbers: { compound: "4" } },
     ];
@@ -641,12 +639,10 @@ test("mechanism references show the complete overview or one pinned frame", asyn
     },
   };
   await serveFigureViews(page, library, [overviewReference, frameReference]);
-  await page.route("**/api/library", (route) =>
-    route.fulfill({ json: library }),
-  );
   await page.route("**/api/topics/minimal", async (route) => {
     const response = await route.fetch();
     const topic = await response.json();
+    topic.library = library;
     topic.content.chapters[0].blocks = [
       { type: "figure-ref", ...overviewReference },
       { type: "figure-ref", ...frameReference },
@@ -688,12 +684,10 @@ test("deuterium uses one full-size native D glyph without changing identity", as
   });
   const library = { entries: { [compound.id]: compound }, uses: {} };
   await serveFigureViews(page, library);
-  await page.route("**/api/library", (route) =>
-    route.fulfill({ json: library }),
-  );
   await page.route("**/api/topics/minimal", async (route) => {
     const response = await route.fetch();
     const topic = await response.json();
+    topic.library = library;
     topic.content.chapters[0].blocks = [
       { type: "figure-ref", ref: compound.id },
     ];

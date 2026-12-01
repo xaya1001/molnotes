@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { expect, test } from "./helpers/test.ts";
+import { captureEvidence, expect, test } from "./helpers/test.ts";
 import { parse } from "yaml";
 
 // Every published kind of timeline and flow, at desktop and phone width:
@@ -28,10 +28,14 @@ for (const [width, height] of [
     await page.waitForFunction(() => window.__previewResult, null, {
       timeout: 60_000,
     });
-    for (const [i] of gallery.entries())
-      await page.locator(`[data-preview="${i}"]`).screenshot({
-        path: test.info().outputPath(`${String(i + 1).padStart(2, "0")}.png`),
-      });
+    for (const [i] of gallery.entries()) {
+      const preview = page.locator(`[data-preview="${i}"]`);
+      await expect(preview).toBeVisible();
+      await captureEvidence(
+        preview,
+        test.info().outputPath(`${String(i + 1).padStart(2, "0")}.png`),
+      );
+    }
     const result = await page.evaluate(() => window.__previewResult);
     expect(result!.filter((r) => r.warnings.length)).toEqual([]);
   });

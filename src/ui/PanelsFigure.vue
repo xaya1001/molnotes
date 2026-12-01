@@ -1,14 +1,14 @@
 <script setup lang="ts">
 import ProseCaption from "./ProseCaption.vue";
-import { computed, onMounted, ref } from "vue";
+import { computed, ref } from "vue";
 import {
   type Panels,
   panelReference,
   panelGroups,
 } from "../../shared/panels.ts";
-import type { LibrarySnapshot } from "../../shared/chemical-library/types.ts";
+import type { PageLibrary } from "../../shared/chemical-library/types.ts";
 import { figureViewKey } from "../../shared/chemical-library/views.ts";
-import { loadLibrary } from "./library/client.ts";
+import { useFigureLibrary } from "./library/client.ts";
 import LibraryFigure from "./library/LibraryFigure.vue";
 import FlowFigure from "./diagrams/FlowFigure.vue";
 import { defineFlow } from "./diagrams/flow.ts";
@@ -17,21 +17,14 @@ import { useFigureWidths } from "./figure-width.ts";
 import { useFigureGrid } from "./figure-grid.ts";
 import { moleculeBondLength } from "./chemistry/drawing.ts";
 
-const props = defineProps<{ panels: Panels; library?: LibrarySnapshot }>();
+const props = defineProps<{ panels: Panels; library?: PageLibrary }>();
 const root = ref<HTMLElement>();
 const widths = useFigureWidths(root);
-const loaded = ref<LibrarySnapshot>();
-const error = ref("");
+const { library: loaded, error } = useFigureLibrary(
+  () => !props.library && props.panels.items.some((item) => item.ref),
+);
 const library = computed(() => props.library ?? loaded.value);
 const compare = computed(() => props.panels.mode === "compare");
-onMounted(async () => {
-  if (!props.library && props.panels.items.some((item) => item.ref))
-    try {
-      loaded.value = await loadLibrary();
-    } catch (e) {
-      error.value = e instanceof Error ? e.message : String(e);
-    }
-});
 const groups = computed(() =>
   panelGroups(props.panels).map((group) => {
     const item = group.item;
