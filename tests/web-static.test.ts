@@ -14,8 +14,14 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createWebServer } from "../server/web/web.ts";
-import { sha256 } from "../shared/assets.ts";
+import { contentType, sha256 } from "../shared/assets.ts";
 import { openRecords } from "../server/web/records.ts";
+import { figureViewKey } from "../shared/chemical-library/views.ts";
+import {
+  wideFigure,
+  wideRender,
+  wideSvg,
+} from "./helpers/responsive-figure.ts";
 
 /** Writes a snapshot directory `name` under `root` from table rows and files. */
 async function snapshot(
@@ -28,10 +34,10 @@ async function snapshot(
   await mkdir(directory, { recursive: true });
   const assets: unknown[] = [];
   for (const [key, bytes] of Object.entries(files)) {
-    const [scope, path] = [
-      key.split("/").slice(0, 2).join("/"),
-      key.split("/").slice(2).join("/"),
-    ];
+    const scope = key.startsWith("library/")
+      ? "library"
+      : key.split("/").slice(0, 2).join("/");
+    const path = key.slice(scope.length + 1);
     await mkdir(join(directory, "files", scope, path, ".."), {
       recursive: true,
     });
@@ -41,7 +47,7 @@ async function snapshot(
       path,
       sha256: sha256(bytes),
       size: bytes.length,
-      content_type: "video/mp4",
+      content_type: contentType(path),
     });
   }
   await writeFile(
@@ -171,6 +177,154 @@ test("asset HTTP methods, byte ranges, validators and aborted streams", async ()
     // Only files the snapshot lists are served.
     await writeFile(join(root, "one/files/sites/test/static/extra.mp4"), "x");
     assert.equal((await fetch(url.replace("movie", "extra"))).status, 404);
+  } finally {
+    await stop(server);
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("content-addressed SVG negotiates full GETs and revalidates the selected representation", async () => {
+  const root = await mkdtemp(join(tmpdir(), "svg-http-"));
+  const bytes = Buffer.from(`<svg>${"<path/>".repeat(1000)}</svg>`);
+  const hash = sha256(bytes);
+  const path = `library/assets/${hash}.svg`;
+  const alias = `notes/test/assets/${"0".repeat(64)}.svg`;
+  await snapshot(root, "one", {}, { [path]: bytes, [alias]: bytes });
+  const server = createWebServer({
+    records: openRecords(":memory:"),
+    snapshot: join(root, "one"),
+  });
+  const base = await listen(server);
+  const get = (accept: string, headers = {}, method = "GET") =>
+    fetch(`${base}/${path}`, {
+      method,
+      headers: { "Accept-Encoding": accept, ...headers },
+    });
+  try {
+    const tags = new Map<string | null, string>();
+    for (const [accept, encoding] of [
+      ["identity", null],
+      ["gzip, br", "br"],
+      ["br;q=0, gzip", "gzip"],
+    ] as const) {
+      const response = await get(accept);
+      assert.equal(response.status, 200);
+      assert.equal(response.headers.get("content-encoding"), encoding);
+      assert.equal(response.headers.get("content-type"), "image/svg+xml");
+      assert.equal(response.headers.get("cache-control"), "no-cache");
+      assert.equal(response.headers.get("vary"), "Accept-Encoding");
+      assert.deepEqual(Buffer.from(await response.arrayBuffer()), bytes);
+      const tag = response.headers.get("etag")!;
+      assert.match(tag, /^".+"$/);
+      const cached = await get(accept, {
+        "If-None-Match": `"stale", W/${tag}`,
+      });
+      assert.equal(cached.status, 304);
+      assert.equal(cached.headers.get("etag"), tag);
+      assert.equal(cached.headers.get("vary"), "Accept-Encoding");
+      assert.equal((await cached.arrayBuffer()).byteLength, 0);
+      if (encoding) {
+        const stale = await get(accept, { "If-None-Match": `"${hash}"` });
+        assert.equal(stale.status, 200);
+        assert.deepEqual(Buffer.from(await stale.arrayBuffer()), bytes);
+      }
+      tags.set(encoding, tag);
+    }
+    assert.equal(new Set(tags.values()).size, 3);
+    for (const [accept, encoding] of [
+      ["br;q=0.1, GZIP;q=0.8", "gzip"],
+      ["br;q=0, *;q=1", "gzip"],
+      ["identity;q=1, br;q=0.5", null],
+    ] as const) {
+      const revalidated = await get(accept, {
+        "If-None-Match": tags.get(encoding),
+      });
+      assert.equal(revalidated.status, 304);
+    }
+    assert.equal((await get("*;q=0")).status, 406);
+    const head = await get("br", { Range: "bytes=1-3" }, "HEAD");
+    assert.equal(head.status, 200);
+    assert.equal(head.headers.get("etag"), `"${hash}"`);
+    assert.equal(head.headers.get("content-length"), String(bytes.length));
+    assert.equal(head.headers.get("content-encoding"), null);
+    assert.equal((await head.arrayBuffer()).byteLength, 0);
+    const range = await get("br", {
+      Range: "bytes=1-3",
+      "If-Range": `"${hash}"`,
+    });
+    assert.equal(range.status, 206);
+    assert.equal(
+      range.headers.get("content-range"),
+      `bytes 1-3/${bytes.length}`,
+    );
+    assert.equal(range.headers.get("content-encoding"), null);
+    assert.deepEqual(
+      Buffer.from(await range.arrayBuffer()),
+      bytes.subarray(1, 4),
+    );
+    const mismatch = await get("gzip", {
+      Range: "bytes=1-3",
+      "If-Range": tags.get("gzip"),
+    });
+    assert.equal(mismatch.status, 200);
+    assert.equal(mismatch.headers.get("content-encoding"), null);
+    assert.deepEqual(Buffer.from(await mismatch.arrayBuffer()), bytes);
+    const mutable = await fetch(`${base}/${alias}`, {
+      headers: { "Accept-Encoding": "br" },
+    });
+    assert.equal(mutable.headers.get("content-encoding"), null);
+    assert.deepEqual(Buffer.from(await mutable.arrayBuffer()), bytes);
+  } finally {
+    await stop(server);
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("reader pages get responsive dimensions from figures in existing snapshots", async () => {
+  const root = await mkdtemp(join(tmpdir(), "svg-layout-"));
+  const reference = { ref: wideFigure.id };
+  const key = figureViewKey(reference);
+  const compiled = { html: "", diagrams: [{ kind: "library", reference }] };
+  await snapshot(
+    root,
+    "one",
+    {
+      notes: [{ dir: "example", slug: "page", compiled }],
+      library: {
+        entries: { [reference.ref]: wideFigure },
+        renders: { [key]: wideRender },
+        uses: {},
+      },
+    },
+    { [wideRender.asset.slice(1)]: wideSvg },
+  );
+  const server = createWebServer({
+    records: openRecords(":memory:"),
+    snapshot: join(root, "one"),
+  });
+  try {
+    const page = await fetch(
+      (await listen(server)) + "/api/notes/example/page",
+    );
+    const { library } = await page.json();
+    assert.deepEqual(library.renders[key].cardPlans, [
+      {
+        width: 640,
+        natural: 560,
+        height: 160,
+        rows: 1,
+        scale: 1,
+        oversizedFrame: false,
+      },
+      {
+        width: 390,
+        natural: 680,
+        height: 320,
+        rows: 2,
+        scale: 0.75,
+        oversizedFrame: true,
+      },
+    ]);
   } finally {
     await stop(server);
     await rm(root, { recursive: true, force: true });

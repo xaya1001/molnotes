@@ -338,6 +338,16 @@ export interface LibraryFigureRender {
   width: number;
   height: number;
   minimumScale: number;
+  cardPlans?: FigureCardPlan[];
   diagnostics: Diagnostic[];
   diagnosticMarks?: string;
+}
+
+export interface FigureCardPlan {
+  width: number;
+  natural: number;
+  height: number;
+  scale: number;
+  rows: number;
+  oversizedFrame: boolean;
 }
