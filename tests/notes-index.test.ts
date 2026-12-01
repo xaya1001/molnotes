@@ -419,6 +419,27 @@ test("render headings, molecules, glossary, links, escaped HTML, table and formu
   ]);
   assert.equal(search.notes[0].text, note.text);
 });
+test("only table-of-contents headings consume section IDs", async (t) => {
+  const root = fixture(
+    t,
+    "## First\n\n#### Detail\n\n#### Another detail\n\n### Second\n\n## 资料来源\n\nSource",
+  );
+  const { sections, html } = (await compile(root)).notes[0];
+  assert.deepEqual(
+    sections.map(({ id }) => id),
+    ["section-1", "section-2", "section-3"],
+  );
+  assert.deepEqual(
+    [...html.matchAll(/<(\w+) id="(section-\d+)"/g)].map((match) =>
+      match.slice(1),
+    ),
+    [
+      ["h2", "section-1"],
+      ["h3", "section-2"],
+      ["summary", "section-3"],
+    ],
+  );
+});
 test("timeline and flow fences become figures their text is searchable in", async (t) => {
   const root = fixture(
     t,

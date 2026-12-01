@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { numericCell, observeTableCard } from "./table-card.ts";
+import { highlightProse } from "./prose-search.ts";
 import PanelsFigure from "./PanelsFigure.vue";
 import LibraryReference from "./library/LibraryReference.vue";
 import { nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
@@ -111,41 +112,8 @@ function highlight() {
   }
   // Never normalize the molecule and diagram mounts: Vue owns their text anchors.
   for (const parent of parents) parent.normalize();
-  matches.value = [];
   const query = props.query.trim();
-  if (query) {
-    const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT, {
-      acceptNode: (node) =>
-        node.parentElement?.closest(
-          ".katex,svg,.note-molecules,.note-diagram,.request",
-        )
-          ? NodeFilter.FILTER_REJECT
-          : NodeFilter.FILTER_ACCEPT,
-    });
-    const nodes: Text[] = [];
-    while (walker.nextNode()) {
-      if (walker.currentNode instanceof Text) nodes.push(walker.currentNode);
-    }
-    for (const node of nodes) {
-      const text = node.textContent ?? "";
-      let pos = 0,
-        at = text.toLocaleLowerCase().indexOf(query.toLocaleLowerCase());
-      if (at < 0) continue;
-      const fragment = document.createDocumentFragment();
-      while (at >= 0) {
-        fragment.append(document.createTextNode(text.slice(pos, at)));
-        const mark = document.createElement("mark");
-        mark.dataset.match = "";
-        mark.textContent = text.slice(at, at + query.length);
-        fragment.append(mark);
-        matches.value.push(mark);
-        pos = at + query.length;
-        at = text.toLocaleLowerCase().indexOf(query.toLocaleLowerCase(), pos);
-      }
-      fragment.append(document.createTextNode(text.slice(pos)));
-      node.replaceWith(fragment);
-    }
-  }
+  matches.value = query ? highlightProse(element, query) : [];
   emit("matches", matches.value.length);
   emit("current", matches.value.length ? 1 : 0);
   current.value = 0;

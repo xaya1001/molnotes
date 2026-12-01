@@ -612,9 +612,9 @@ export async function compileNotes({
         html += await renderRequest(token.content, env.file, env.line);
         continue;
       }
-      if (token.type === "heading_open") {
-        if (token.tag === "h1")
-          fail(env.file, env.line, "Body headings must start at ##");
+      if (token.type === "heading_open" && token.tag === "h1")
+        fail(env.file, env.line, "Body headings must start at ##");
+      if (token.type === "heading_open" && ["h2", "h3"].includes(token.tag)) {
         const title = tokens[i + 1].content;
         if (sourceOpen && token.tag === "h2") {
           html += "</details>";
@@ -622,8 +622,7 @@ export async function compileNotes({
         }
         const id = `section-${sections.length + 1}`;
         token.attrSet("id", id);
-        if (["h2", "h3"].includes(token.tag))
-          sections.push({ id, title, level: Number(token.tag.slice(1)) });
+        sections.push({ id, title, level: Number(token.tag.slice(1)) });
         if (token.tag === "h2" && title === "资料来源") {
           html += `<details class="note-sources"><summary id="${id}">资料来源</summary>`;
           sourceOpen = true;
