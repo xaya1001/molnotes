@@ -218,7 +218,7 @@ async function verifyCachedFigureProofs(
     // Preserve reference order regardless of worker completion order.
     const savedAssets = new Set<string>();
     for (const result of results) {
-      if ("error" in result) {
+      if (result.error !== undefined) {
         failures.push(result.error);
         continue;
       }
