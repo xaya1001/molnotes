@@ -36,7 +36,11 @@ npx playwright install chromium
 npm run test:e2e
 ```
 
-浏览器测试前先 `npm run build`；测试自动由 `tests/fixtures/content/` 中的中性样本构建内容快照、把学习记录写入临时 SQLite 文件、启动服务并清理。成功路径的视觉验收截图按需生成：`MOLNOTES_CAPTURE_EVIDENCE=1 npm run test:e2e -- tests/content-runtime.spec.ts`。
+浏览器测试前先 `npm run build`。
+测试自动由 `tests/fixtures/content/` 中的中性样本构建内容快照、把学习记录写入临时 SQLite 文件、启动服务并清理。
+本地和 `main` 在 1366 px 和 390 px 下执行双宽实验与 Markdown 练习的完整交互。
+PR 使用 `MOLNOTES_E2E_MATRIX=pr`，在 1366 px 下执行完整交互，在 390 px 下验证排版、宽表横滚、控件操作和练习提交回读。
+需要验收截图时可运行 `MOLNOTES_CAPTURE_EVIDENCE=1 npm run test:e2e -- tests/content-runtime.spec.ts`。
 
 ## 制作内容
 

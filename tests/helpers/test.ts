@@ -1,6 +1,8 @@
 import { test as base, type Page, type Locator } from "@playwright/test";
 export * from "@playwright/test";
 
+export const prInteractionMatrix = process.env.MOLNOTES_E2E_MATRIX === "pr";
+
 // Each worker talks to its own server and records file.
 export const test = base.extend({
   baseURL: async ({}, use, testInfo) => {

@@ -121,6 +121,8 @@ jobs:
         if: steps.browsers.outputs.cache-hit == 'true'
       - run: npm run build
       - run: npm run test:e2e
+        env:
+          MOLNOTES_E2E_MATRIX: ${{ github.event_name == 'pull_request' && 'pr' || 'full' }}
       - name: Summarize browser timings
         if: always() && hashFiles('test-results/results.json') != ''
         run: node scripts/test-timings.ts test-results/results.json >> "${GITHUB_STEP_SUMMARY}"
@@ -148,8 +150,6 @@ jobs:
       - name: Install pinned Python dependencies
         if: needs.plan.outputs.mode != 'docs'
         run: |
-          sudo apt-get update
-          sudo apt-get install -y fonts-liberation
           if test "${{ steps.python.outputs.cache-hit }}" != "true"; then
             python3 -m venv "${RUNNER_TEMP}/python"
             "${RUNNER_TEMP}/python/bin/pip" install --quiet -r scripts/requirements-material.txt
@@ -168,10 +168,11 @@ jobs:
         with:
           path: ${{ env.PLAYWRIGHT_BROWSERS_PATH }}
           key: playwright-${{ runner.os }}-${{ runner.arch }}-${{ steps.playwright.outputs.version }}
-      - run: npx playwright install --with-deps chromium
+      - name: Install Chromium system dependencies and fonts
+        if: needs.plan.outputs.mode != 'docs'
+        run: npx playwright install-deps chromium
+      - run: npx playwright install chromium
         if: needs.plan.outputs.mode != 'docs' && steps.browsers.outputs.cache-hit != 'true'
-      - run: npx playwright install-deps chromium
-        if: needs.plan.outputs.mode != 'docs' && steps.browsers.outputs.cache-hit == 'true'
       - run: npm run build
         if: needs.plan.outputs.mode != 'docs'
       - name: Verify the parent image passed Check

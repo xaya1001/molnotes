@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import {
   mkdir,
   mkdtemp,
+  readFile,
   readdir,
   rm,
   utimes,
@@ -27,6 +28,7 @@ import {
   pruneFigureProofCache,
 } from "../scripts/content/figure-proof-cache.ts";
 import { withDirectoryLock } from "../scripts/content/directory-lock.ts";
+import { assetStage } from "../scripts/content/asset-stage.ts";
 import type {
   Library,
   Compound,
@@ -236,11 +238,22 @@ test("cache pruning preserves recent keys and shared data and refuses an active 
 
 test("unchanged proofs reuse cached renders without starting a renderer", async (t) => {
   const f = await fixture(t);
-  await f.run();
+  const first = await f.run();
   assert.equal(f.calls.length, 4);
   f.calls.length = 0;
   const starts = f.starts();
-  await f.run();
+  const stage = await assetStage({ root: f.directory });
+  t.after(() => stage.dispose());
+  f.options.stage = stage;
+  const cached = await f.run();
+  assert.deepEqual(cached.renders, first.renders);
+  const assets = await Promise.all(
+    cached.assets.map(async (asset) => {
+      assert.ok(!Buffer.isBuffer(asset.bytes));
+      return { ...asset, bytes: await readFile(asset.bytes.file) };
+    }),
+  );
+  assert.deepEqual(assets, first.assets);
   assert.equal(f.calls.length, 0);
   assert.equal(f.starts(), starts);
 });
@@ -264,9 +277,9 @@ test("a renderer change recomputes geometry and reuses unchanged proofs", async 
   assert.equal(f.calls.length, 4);
   assert.equal(f.diagnosed(), diagnosed);
 });
-test("a corrupt cache record is rendered again", async (t) => {
+test("corrupt preparation records and same-size SVG damage are rendered again", async (t) => {
   const f = await fixture(t);
-  await f.run();
+  const first = await f.run();
   f.calls.length = 0;
   const record = (await readdir(join(f.directory, "inputs"))).find((p) =>
     p.endsWith(".json"),
@@ -274,6 +287,14 @@ test("a corrupt cache record is rendered again", async (t) => {
   await writeFile(join(f.directory, "inputs", record), "{");
   await f.run();
   assert.equal(f.calls.length, 1);
+  const svg = first.assets[0];
+  await writeFile(
+    join(f.directory, "data", svg.sha256 + ".svg"),
+    Buffer.alloc(svg.size),
+  );
+  const repaired = await f.run();
+  assert.equal(repaired.stats.prepared, 1);
+  assert.deepEqual(repaired.assets, first.assets);
 });
 test("publication preserves diagnostics and renders the current figure", async (t) => {
   const f = await fixture(t);
@@ -312,6 +333,11 @@ test("proofs deduplicate captions while preserving local numbers and focus", asy
     f.options,
   );
   assert.equal(result.stats.total, 7);
+  assert.equal(result.assets.length, 4);
+  assert.deepEqual(
+    result.assets.map((asset) => `/library/${asset.path}`),
+    [...new Set(Object.values(result.renders).map((render) => render.asset))],
+  );
   assert.equal(f.calls.filter((r) => r.ref === "cmp_a").length, 4);
   assert.ok(f.calls.every((r) => r.width === 1366));
   f.calls.length = 0;
