@@ -1,14 +1,16 @@
 import { RECORD_VERSION } from "../src/contracts/records.ts";
 import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
-import { test, expect } from "./helpers/test.ts";
+import { test, expect, prInteractionMatrix } from "./helpers/test.ts";
 import { putRecords } from "./helpers/records.ts";
 
 for (const width of [1366, 390]) {
   test(`Markdown exercises use shared answers and records at ${width}`, async ({
     page,
   }) => {
-    await putRecords(page.request, "/api/records/topics/sample", {
+    const endpoint = "/api/records/topics/sample";
+    const readRecords = async () => (await page.request.get(endpoint)).json();
+    await putRecords(page.request, endpoint, {
       data: {
         version: RECORD_VERSION,
         complete: [],
@@ -42,6 +44,25 @@ for (const width of [1366, 390]) {
         animations: "disabled",
       });
     };
+    const choice = page.getByTestId("exercise-written-choice");
+    const submitChoice = async (answer: string) => {
+      await choice.getByRole("radio", { name: answer, exact: true }).check();
+      await choice.getByRole("button", { name: "提交" }).click();
+    };
+    if (prInteractionMatrix && width === 390) {
+      await page.goto("/practice/sample/written");
+      await submitChoice("B");
+      await expect
+        .poll(async () => (await readRecords()).answers["written-choice"])
+        .toBe(1);
+      await page.reload();
+      await expect(
+        choice.getByRole("button", { name: "重新判断" }),
+      ).toBeVisible();
+      await screenshot("answered");
+      expect(errors).toEqual([]);
+      return;
+    }
     await page.goto("/notes/reader-test/second");
     const link = page.locator('a[href="/practice/sample/written"]');
     await expect(link).toBeVisible();
@@ -66,7 +87,6 @@ for (const width of [1366, 390]) {
     await expect(page).toHaveURL(/\/notes\/reader-test\/second$/);
     await page.locator(".practice-next").click();
     await expect(page).toHaveURL(/\/practice\/sample\/written$/);
-    const choice = page.getByTestId("exercise-written-choice");
     const open = page.getByTestId("problem-written-open");
     const atom = page.getByTestId("exercise-written-atom");
     const oxygen = atom.getByRole("button", { name: "原子 8", exact: true });
@@ -80,8 +100,7 @@ for (const width of [1366, 390]) {
       9,
     );
     await screenshot("markdown");
-    await choice.getByRole("radio", { name: "B", exact: true }).check();
-    await choice.getByRole("button", { name: "提交" }).click();
+    await submitChoice("B");
     await open.getByRole("textbox").fill("A 比 B 多一个。");
     await open.getByRole("button").first().click();
     await open.getByRole("group").getByRole("button").nth(1).click();
@@ -89,9 +108,7 @@ for (const width of [1366, 390]) {
     await atom.getByRole("button", { name: "提交" }).click();
     await expect
       .poll(async () => {
-        const records = await (
-          await page.request.get("/api/records/topics/sample")
-        ).json();
+        const records = await readRecords();
         return {
           choice: records.answers["written-choice"],
           atom: records.exercises["written-atom"],
@@ -117,15 +134,12 @@ for (const width of [1366, 390]) {
     ).toBeVisible();
     await page.goto("/practice/sample/written");
     await choice.getByRole("button", { name: "重新判断" }).click();
-    await choice.getByRole("radio", { name: "A", exact: true }).check();
-    await choice.getByRole("button", { name: "提交" }).click();
+    await submitChoice("A");
     await open.getByRole("button").first().click();
     await open.getByRole("group").getByRole("button").first().click();
     await expect
       .poll(async () => {
-        const records = await (
-          await page.request.get("/api/records/topics/sample")
-        ).json();
+        const records = await readRecords();
         return [
           records.answers["written-choice"],
           records.problems["written-open"]?.rating,

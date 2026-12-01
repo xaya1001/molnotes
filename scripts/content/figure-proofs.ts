@@ -118,23 +118,6 @@ async function verifyCachedFigureProofs(
   stats.total = jobs.length;
   let runner: Promise<ProofRunner> | undefined;
   const active = () => (runner ??= options.createRunner());
-  const savedAssets = new Set<string>();
-  const asset = async (bytes: Buffer) => {
-    const hash = sha256(bytes),
-      path = `assets/${hash}.svg`;
-    if (savedAssets.has(path)) return `/library/${path}`;
-    savedAssets.add(path);
-    assets.push({
-      scope: "library",
-      path,
-      bytes: options.stage ? await options.stage.save(bytes, hash) : bytes,
-      sha256: hash,
-      size: bytes.length,
-      content_type: "image/svg+xml",
-      prompt: null,
-    });
-    return `/library/${path}`;
-  };
   try {
     const render = async (job: (typeof jobs)[number], slot: number) => {
       try {
@@ -203,10 +186,19 @@ async function verifyCachedFigureProofs(
             if (marks) diagnosticMarks = marks;
           }
         }
-        return { ...job, prepared, diagnostics, diagnosticMarks };
+        const { meta, svg } = prepared;
+        const bytes = options.stage
+          ? await options.stage.save(svg, meta.svgHash)
+          : svg;
+        return {
+          reference: job.reference,
+          meta,
+          bytes,
+          diagnostics,
+          diagnosticMarks,
+        };
       } catch (error) {
         return {
-          ...job,
           error: `${job.reference.ref}: ${error instanceof Error ? error.message : String(error)} (${stableFigureValue(job.reference)})`,
         };
       }
@@ -224,14 +216,28 @@ async function verifyCachedFigureProofs(
       }),
     );
     // Preserve reference order regardless of worker completion order.
+    const savedAssets = new Set<string>();
     for (const result of results) {
-      if ("error" in result) {
+      if (result.error !== undefined) {
         failures.push(result.error);
         continue;
       }
-      const { meta, svg } = result.prepared;
+      const { meta, bytes } = result;
+      const path = `assets/${meta.svgHash}.svg`;
+      if (!savedAssets.has(path)) {
+        savedAssets.add(path);
+        assets.push({
+          scope: "library",
+          path,
+          bytes,
+          sha256: meta.svgHash,
+          size: meta.svgSize,
+          content_type: "image/svg+xml",
+          prompt: null,
+        });
+      }
       renders[figureViewKey(result.reference)] = {
-        asset: await asset(svg),
+        asset: `/library/${path}`,
         width: meta.width,
         height: meta.height,
         minimumScale: meta.minimumScale,

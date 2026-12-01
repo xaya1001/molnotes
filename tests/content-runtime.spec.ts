@@ -1,4 +1,10 @@
-import { captureEvidence, test, expect, type Locator } from "./helpers/test.ts";
+import {
+  captureEvidence,
+  test,
+  expect,
+  prInteractionMatrix,
+  type Locator,
+} from "./helpers/test.ts";
 
 test("shared data, matrix, spectrum, tabs and structure blocks render database content", async ({
   page,
@@ -133,10 +139,36 @@ test("dataset-driven labs use published options, defaults and reset", async ({
   expect(errors).toEqual([]);
 });
 
-for (const viewport of [
-  { width: 1366, height: 900 },
-  { width: 390, height: 844 },
-]) {
+const desktop = { width: 1366, height: 900 };
+const phone = { width: 390, height: 844 };
+const viewports = [desktop, phone];
+const interactionViewports = prInteractionMatrix ? [desktop] : viewports;
+
+if (prInteractionMatrix) {
+  test("lab controls stay reachable on a phone", async ({ page }) => {
+    await page.setViewportSize(phone);
+    for (const [chapter, role] of [
+      ["atp", "combobox"],
+      ["overlays", "combobox"],
+      ["chair", "spinbutton"],
+      ["radical", "combobox"],
+      ["pka", "combobox"],
+      ["hammett", "spinbutton"],
+    ] as const) {
+      await test.step(chapter, async () => {
+        await page.goto(`/sites/instruments/${chapter}`);
+        const control = page.getByRole("region").getByRole(role).first();
+        await control.click({ trial: true });
+        await expect(control).toBeInViewport();
+        expect(
+          await page.evaluate(() => document.documentElement.scrollWidth),
+        ).toBeLessThanOrEqual(phone.width);
+      });
+    }
+  });
+}
+
+for (const viewport of viewports) {
   test(`long lab readouts remain readable at ${viewport.width}px`, async ({
     page,
   }, testInfo) => {
@@ -184,10 +216,7 @@ for (const viewport of [
   });
 }
 
-for (const viewport of [
-  { width: 1366, height: 900 },
-  { width: 390, height: 844 },
-]) {
+for (const viewport of interactionViewports) {
   test(`ATP datasets drive controls and comparisons at ${viewport.width}px`, async ({
     page,
   }, testInfo) => {
@@ -237,10 +266,7 @@ for (const viewport of [
   });
 }
 
-for (const viewport of [
-  { width: 1366, height: 900 },
-  { width: 390, height: 844 },
-]) {
+for (const viewport of viewports) {
   test(`correlation metadata preserves cohorts and table interaction at ${viewport.width}px`, async ({
     page,
   }, testInfo) => {
@@ -249,6 +275,28 @@ for (const viewport of [
     await page.setViewportSize(viewport);
     await page.goto("/sites/instruments/correlation");
     const lab = page.getByRole("region", { name: "相关性读数", exact: true });
+    const explorer = page.getByRole("region", {
+      name: "配对数据",
+      exact: true,
+    });
+    if (viewport.width === phone.width) {
+      const table = explorer.locator(".table-scroll");
+      await table.hover();
+      await page.mouse.wheel(320, 0);
+      await expect
+        .poll(() => table.evaluate((el) => el.scrollLeft))
+        .toBeGreaterThan(0);
+      const column = table.getByRole("columnheader").last();
+      await column.getByRole("button").click();
+      await expect(column).toHaveAttribute("aria-sort", "ascending");
+      expect(
+        await page.evaluate(() => document.documentElement.scrollWidth),
+      ).toBeLessThanOrEqual(phone.width);
+      if (prInteractionMatrix) {
+        expect(errors).toEqual([]);
+        return;
+      }
+    }
     const inputs = lab.getByRole("combobox");
     await expect(inputs).toHaveCount(3);
     await expect(inputs.nth(0).locator("option")).toHaveCount(4);
@@ -260,10 +308,6 @@ for (const viewport of [
     await inputs.nth(2).selectOption("no");
     await expect(result).toContainText("1.00（n = 4）");
     await expect(result).toContainText("1.00（n = 5）");
-    const explorer = page.getByRole("region", {
-      name: "配对数据",
-      exact: true,
-    });
     await expect(explorer.locator("tbody tr")).toHaveCount(7);
     await explorer.locator("thead button").nth(1).click();
     await expect(explorer.locator("thead th").nth(1)).toHaveAttribute(
@@ -338,10 +382,7 @@ const scatterPoints = (chart: Locator) =>
       ];
     }),
   );
-for (const viewport of [
-  { width: 1366, height: 900 },
-  { width: 390, height: 844 },
-]) {
+for (const viewport of interactionViewports) {
   test(`typed measured overlays update charts at ${viewport.width}px`, async ({
     page,
   }, testInfo) => {
@@ -419,10 +460,7 @@ for (const viewport of [
   });
 }
 
-for (const viewport of [
-  { width: 1366, height: 900 },
-  { width: 390, height: 844 },
-]) {
+for (const viewport of interactionViewports) {
   test(`chair reference data preserves bounds and temperature lookup at ${viewport.width}px`, async ({
     page,
   }, testInfo) => {
@@ -463,10 +501,7 @@ for (const viewport of [
   });
 }
 
-for (const viewport of [
-  { width: 1366, height: 900 },
-  { width: 390, height: 844 },
-]) {
+for (const viewport of interactionViewports) {
   test(`radical datasets preserve predictions and reveal reset at ${viewport.width}px`, async ({
     page,
   }, testInfo) => {
@@ -531,10 +566,7 @@ for (const viewport of [
   });
 }
 
-for (const viewport of [
-  { width: 1366, height: 900 },
-  { width: 390, height: 844 },
-]) {
+for (const viewport of interactionViewports) {
   test(`pKa datasets preserve solvent scales and ordered readings at ${viewport.width}px`, async ({
     page,
   }, testInfo) => {
@@ -611,10 +643,7 @@ for (const viewport of [
   });
 }
 
-for (const viewport of [
-  { width: 1366, height: 900 },
-  { width: 390, height: 844 },
-]) {
+for (const viewport of interactionViewports) {
   test(`Hammett datasets preserve exercise reveal and rendered rate slope at ${viewport.width}px`, async ({
     page,
   }, testInfo) => {
