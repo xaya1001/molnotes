@@ -398,7 +398,8 @@ explanation: 两个加一个是三个。
 
 引用素材的 Python 解释器默认使用 `~/miniconda3/bin/python3`，与调用终端的 PATH 无关。其他安装方式通过 `MOLNOTES_PYTHON`（或 `MOLNOTES_PYTHON_FILE`）指定已安装 `scripts/requirements-material.txt` 依赖的解释器绝对路径；CI 使用其创建的虚拟环境。
 
-`MOLNOTES_CONTENT_DIR` 指定内容目录，未设置时默认使用仓库根下的 `private/content`。构建与发布每次读取内容目录里的全部单元，校验整站的站内链接、术语、SMILES、引用与资源完整性并编译笔记；校验错误给出文件与位置。删除单元就是在内容仓库删除并提交它，仍有内容引用它时发布拒绝并指出引用文件与位置。
+`MOLNOTES_CONTENT_DIR` 指定内容目录，默认目录由 `shared/settings.ts` 的 `DEFAULT_CONTENT_DIR` 定义。
+构建与发布每次读取内容目录里的全部单元，校验整站的站内链接、术语、SMILES、引用与资源完整性并编译笔记；校验错误给出文件与位置。删除单元就是在内容仓库删除并提交它，仍有内容引用它时发布拒绝并指出引用文件与位置。
 
 `npm run content -- series <目录>` 按篇目 order 列出已写笔记的标题、二三级小节与该篇首次定义的术语，不读取 `author/` 规划。
 直接从内容目录计算；首次定义按正文的“术语（全称）”标记识别，同一术语按目录 order、篇目 order 与路径排序取首次。
@@ -547,7 +548,8 @@ Each compound supplies `name`, verified `smiles`, a content-owned `number` and o
 
 A `{type:"substrate-scope",scope:...}` block accepts an inline scope or the string key `"key"`. The scope has `scheme` (one step in the same format, with exactly one generic product), `groups`, `readings`, and `rows`. `groups` declares `{key:"1",label:"R¹"}` columns; positive numeric keys refer to terminal single-bond `[*:1]` atoms in the generic product SMILES. Every R column must occur exactly once in that product. `readings` declares additional source-reported columns as `{key,label}`; an empty array is allowed. Each row supplies `number`, `substituents` (one value per R key), optional `labels` (R keys to display text), `yield`, `readings` (one value per reading key), and `product:{name,smiles,abbreviations?}`. A row's product can be expanded in the table.
 
-R values are rooted SMILES (the first atom attaches to the template), a SMILES with a terminal `*` attachment, or an entry in the shared abbreviation whitelist such as `OMe` or `Ph`. Use `*[H]` for hydrogen and an explicit `*` when declaring attachment stereochemistry. The compiler substitutes the R fragments with RDKit and compares canonical isomeric SMILES with the verified row product. Different connectivity or stereochemistry fails the build with the row index and number. For a neutral complete example, see `src/showcase/data/reactions.ts` and `/showcase/molecule`.
+R values are rooted SMILES (the first atom attaches to the template), a SMILES with a terminal `*` attachment, or an entry in the shared abbreviation whitelist such as `OMe` or `Ph`. Use `*[H]` for hydrogen and an explicit `*` when declaring attachment stereochemistry. The compiler substitutes the R fragments with RDKit and compares canonical isomeric SMILES with the verified row product. Different connectivity or stereochemistry fails the build with the row index and number.
+A complete neutral example is in `tests/fixtures/content/sites/minimal/content.json`.
 
 R columns display shared journal abbreviations (including `C` → Me and `CC` → Et), and use content-provided `labels` for other fragments. Unknown fragments without display text fail validation. Generic structures display mapped groups as R¹, R², and so on. Preview and scheme alignment share atom overlap, atom-on-bond, and atomic-label collision checks.
 

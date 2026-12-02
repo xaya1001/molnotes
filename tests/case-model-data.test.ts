@@ -85,6 +85,14 @@ test("content datasets determine options, default selections, labels and numeric
   }
 });
 
+function labBlock(content: TopicContent, model: string) {
+  const block = content.chapters[0].blocks.find(
+    (entry) => entry.type === "lab" && entry.model === model,
+  );
+  assert.ok(block?.type === "lab", `Missing sample lab ${model}`);
+  return block;
+}
+
 test("publication rejects incomplete or invalid case datasets and data-derived defaults", () => {
   const mutations = [
     (d: typeof FixtureFixture) => Reflect.deleteProperty(d.data, "pkSamples"),
@@ -120,25 +128,20 @@ test("publication rejects incomplete or invalid case datasets and data-derived d
       Reflect.set(d.data.panelSamples.ratio, "denominator", -1),
     (d: typeof FixtureFixture) =>
       Reflect.set(d.data.panelSamples.ratio, "numerator", 0.5),
-    (d: typeof FixtureFixture) =>
+    (d: TopicContent) =>
       Reflect.set(
-        d.chapters[0].blocks.find((b) => b.model === "first-order-elimination")!
-          .defaults!,
+        labBlock(d, "first-order-elimination").defaults!,
         "selected",
         10,
       ),
-    (d: typeof FixtureFixture) =>
-      Reflect.set(
-        d.chapters[0].blocks.find((b) => b.model === "assay-panel-ratio")!,
-        "defaults",
-        { endpoint: "unknown" },
-      ),
-    (d: typeof FixtureFixture) =>
-      Reflect.set(
-        d.chapters[0].blocks.find((b) => b.model === "assay-panel-ratio")!,
-        "presets",
-        [{ label: "sample", values: { endpoint: "unknown" } }],
-      ),
+    (d: TopicContent) =>
+      Reflect.set(labBlock(d, "assay-panel-ratio"), "defaults", {
+        endpoint: "unknown",
+      }),
+    (d: TopicContent) =>
+      Reflect.set(labBlock(d, "assay-panel-ratio"), "presets", [
+        { label: "sample", values: { endpoint: "unknown" } },
+      ]),
   ];
   validateTopicContent(fixture());
   for (const mutate of mutations) {

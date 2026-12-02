@@ -2,41 +2,41 @@
 import {
   validateSubstrateScope,
   type SubstrateScope as ScopeData,
-} from "../../../shared/reaction-scheme.ts";
-import SubstrateScope from "../../ui/SubstrateScope.vue";
-import type { NoteMolecules } from "../../../shared/notes-index.ts";
+} from "../../shared/reaction-scheme.ts";
+import SubstrateScope from "../ui/SubstrateScope.vue";
+import type { NoteMolecules } from "../../shared/notes-index.ts";
 import { nextTick, onMounted, ref } from "vue";
 import {
   definePanels,
   panelReferences,
   type Panels,
-} from "../../../shared/panels.ts";
-import PanelsFigure from "../../ui/PanelsFigure.vue";
-import MoleculeGroup from "../../ui/MoleculeGroup.vue";
-import FlowFigure from "../../ui/diagrams/FlowFigure.vue";
-import TimelineFigure from "../../ui/diagrams/TimelineFigure.vue";
-import { figureWarnings } from "../../ui/diagrams/check.ts";
-import { defineFlow, type Flow } from "../../ui/diagrams/flow.ts";
-import { defineTimeline, type Timeline } from "../../ui/diagrams/model.ts";
-import type { PreviewFigure as Injected } from "../../../shared/content-preview.ts";
+} from "../../shared/panels.ts";
+import PanelsFigure from "../ui/PanelsFigure.vue";
+import MoleculeGroup from "../ui/MoleculeGroup.vue";
+import FlowFigure from "../ui/diagrams/FlowFigure.vue";
+import TimelineFigure from "../ui/diagrams/TimelineFigure.vue";
+import { figureWarnings } from "../ui/diagrams/check.ts";
+import { defineFlow, type Flow } from "../ui/diagrams/flow.ts";
+import { defineTimeline, type Timeline } from "../ui/diagrams/model.ts";
+import type { PreviewFigure as Injected } from "../../shared/content-preview.ts";
 import type {
   LibrarySnapshot,
   FigureReference,
-} from "../../../shared/chemical-library/types.ts";
-import { validateFigureReference } from "../../../shared/chemical-library/contract.ts";
-import { figureViewKey } from "../../../shared/chemical-library/views.ts";
-import LibraryFigure from "../../ui/library/LibraryFigure.vue";
-import { noteFigureReferences } from "../../../shared/chemical-library/references.ts";
-import { loadLibrary } from "../../ui/library/client.ts";
-import CompiledProse from "../../ui/CompiledProse.vue";
+} from "../../shared/chemical-library/types.ts";
+import { validateFigureReference } from "../../shared/chemical-library/contract.ts";
+import { figureViewKey } from "../../shared/chemical-library/views.ts";
+import LibraryFigure from "../ui/library/LibraryFigure.vue";
+import { noteFigureReferences } from "../../shared/chemical-library/references.ts";
+import { loadLibrary } from "../ui/library/client.ts";
+import CompiledProse from "../ui/CompiledProse.vue";
 import type {
   PreviewNote,
   PreviewRequest,
-} from "../../../shared/content-preview.ts";
-import RequestPlaceholder from "../RequestPlaceholder.vue";
+} from "../../shared/content-preview.ts";
+import RequestPlaceholder from "./RequestPlaceholder.vue";
 
 // The content preview command injects the figures of one unit and reads the
-// warnings back; the page is not linked from the showcase.
+// warnings back from the rendered figures.
 type Shown =
   | { where: string; kind: "request"; request: PreviewRequest; caption: string }
   | { where: string; kind: "note"; preview: PreviewNote; caption: string }
@@ -274,7 +274,7 @@ onMounted(async () => {
 </script>
 
 <template>
-  <article class="page-reading">
+  <article class="preview-page page-reading">
     <div class="prose">
       <section
         v-for="(figure, i) in shown"
@@ -343,6 +343,10 @@ onMounted(async () => {
 </template>
 
 <style scoped>
+.preview-page {
+  width: calc(100% - 2 * var(--gutter));
+}
+
 .preview-figure {
   padding: var(--space-4) 0;
 }

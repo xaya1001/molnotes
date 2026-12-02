@@ -1,6 +1,7 @@
 # 分子笔记（molnotes）
 
-面向化学研究者的交互式学习网站：笔记本用于按目录连续阅读，专题用于交互练习和核对原文证据，复习页汇总进度、错题、书签与笔记。共享界面在 `src/ui/`。网站从内容快照读取专题、笔记与资源，学习记录保存在一个 SQLite 文件。`/showcase/` 是共享组件示例。
+面向化学研究者的交互式学习网站：笔记本用于按目录连续阅读，专题用于交互练习和核对原文证据，复习页汇总进度、错题、书签与笔记。共享界面在 `src/ui/`。网站从内容快照读取专题、笔记与资源，学习记录保存在一个 SQLite 文件。
+中性专题与笔记样本见 `tests/fixtures/content/`。
 
 仓库只包含网站运行时、内容契约、制作工具与中性测试样本，不包含学习内容。
 
@@ -12,7 +13,7 @@
 | ---------------------------------------------------- | --------------------------------------------------------------------------------------- |
 | `MOLNOTES_RECORDS_FILE`                              | 学习记录的 SQLite 文件，目录须已存在，文件不存在时创建；镜像默认 `/data/records.sqlite` |
 | `MOLNOTES_CONTENT_SNAPSHOT`                          | 网站读取的内容快照目录，通常是指向当前快照的软链，默认 `/content/current`               |
-| `MOLNOTES_CONTENT_DIR`                               | 内容工作目录，默认仓库的 `private/content`，见 [内容手册](docs/content.md)              |
+| `MOLNOTES_CONTENT_DIR`                               | 内容工作目录，中性样本可用 `tests/fixtures/content/`，见 [内容手册](docs/content.md)    |
 | `MOLNOTES_CONTENT_RELEASES`                          | `content publish` 写入快照并维护 `current` 软链的发布根                                 |
 | `MOLNOTES_MATERIALS_DIR`、`MOLNOTES_MATERIALS_CACHE` | 原始资料书架与渲染缓存，默认仓库的 `materials/`（不进入 Git）                           |
 | `MOLNOTES_SYSTEM_SOCKET`                             | 可选：`/system/api/` 转发到的更新服务 Unix socket，未设置时该接口返回 503               |

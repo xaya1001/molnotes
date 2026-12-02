@@ -2,7 +2,7 @@
   "parts": [
     {
       "title": "交互",
-      "chapters": ["instruments"]
+      "chapters": ["instruments", "observations", "structures", "diagrams"]
     }
   ],
   "chapters": [
@@ -199,10 +199,31 @@
                       "chain": "A"
                     },
                     "style": "sphere",
-                    "color": "grey"
+                    "color": "grey",
+                    "label": "样本残基"
                   }
                 ],
-                "presets": []
+                "presets": [
+                  {
+                    "id": "span",
+                    "label": "两个残基",
+                    "a": {
+                      "chain": "A",
+                      "resi": 1,
+                      "atom": "CA"
+                    },
+                    "b": {
+                      "chain": "A",
+                      "resi": 2,
+                      "atom": "CA"
+                    },
+                    "expect": 3
+                  }
+                ],
+                "labels": {
+                  "chain": "A",
+                  "resi": [1, 2]
+                }
               }
             ]
           }
@@ -340,6 +361,645 @@
           "data": "hammettSample",
           "label": "取代效应样本 rate",
           "reset": true
+        }
+      ]
+    },
+    {
+      "id": "observations",
+      "number": 2,
+      "title": "测量与预测",
+      "short": "测量与预测",
+      "minutes": 5,
+      "lead": "测量与预测的中性样本。",
+      "refs": [1],
+      "blocks": [
+        {
+          "type": "data-table",
+          "table": {
+            "columns": [
+              {
+                "key": "a",
+                "label": "演示活性 A",
+                "unit": "nM",
+                "sourceUnit": "µM",
+                "shift": 3,
+                "scale": "log"
+              },
+              {
+                "key": "b",
+                "label": "演示活性 B",
+                "unit": "nM",
+                "sourceUnit": "µM",
+                "shift": 3,
+                "scale": "log"
+              },
+              {
+                "key": "delta",
+                "label": "演示位移 Δ",
+                "unit": "℃",
+                "sourceUnit": "℃",
+                "scale": "linear"
+              }
+            ],
+            "groups": {
+              "label": "官能团",
+              "items": [
+                {
+                  "id": "alcohol",
+                  "label": "醇与酚",
+                  "where": "演示分组 1"
+                },
+                {
+                  "id": "carbonyl",
+                  "label": "羰基与羧酸",
+                  "where": "演示分组 2"
+                },
+                {
+                  "id": "other",
+                  "label": "其他",
+                  "where": "演示分组 3"
+                }
+              ]
+            },
+            "alternates": {
+              "source": "第二张表",
+              "listed": "第一张表的值",
+              "alternate": "第二张表的值",
+              "legend": "两张表写得不一样的格子，散点取"
+            },
+            "rows": [
+              {
+                "id": "ethanol",
+                "label": "乙醇",
+                "smiles": "CCO",
+                "group": "alcohol",
+                "values": {
+                  "a": {
+                    "raw": "0.012",
+                    "sd": "0.002"
+                  },
+                  "b": {
+                    "raw": "0.5"
+                  },
+                  "delta": {
+                    "raw": "1.5"
+                  }
+                }
+              },
+              {
+                "id": "propanol",
+                "label": "丙醇",
+                "smiles": "CCCO",
+                "group": "alcohol",
+                "values": {
+                  "a": {
+                    "raw": "0.0085"
+                  },
+                  "b": {
+                    "raw": "0.31"
+                  },
+                  "delta": {
+                    "raw": "2"
+                  }
+                }
+              },
+              {
+                "id": "phenol",
+                "label": "苯酚",
+                "smiles": "Oc1ccccc1",
+                "group": "alcohol",
+                "values": {
+                  "a": {
+                    "raw": ">10"
+                  },
+                  "b": {
+                    "raw": "2.4"
+                  },
+                  "delta": {
+                    "raw": "-0.5"
+                  }
+                }
+              },
+              {
+                "id": "acetic-acid",
+                "label": "乙酸",
+                "smiles": "CC(=O)O",
+                "group": "carbonyl",
+                "values": {
+                  "a": {
+                    "raw": "0.45"
+                  },
+                  "b": {
+                    "raw": "<0.05"
+                  },
+                  "delta": {
+                    "raw": "-2.5"
+                  }
+                }
+              },
+              {
+                "id": "acetone",
+                "label": "丙酮",
+                "smiles": "CC(C)=O",
+                "group": "carbonyl",
+                "notes": ["演示备注：丙酮的活性 B 在两张表里差了 10 倍。"],
+                "values": {
+                  "a": {
+                    "raw": "0.033"
+                  },
+                  "b": {
+                    "raw": "1.1",
+                    "alternate": {
+                      "raw": "110",
+                      "unit": "nM",
+                      "where": "演示表 B",
+                      "note": "第一张表写 1.1 µM，第二张表写 110 nM。"
+                    }
+                  },
+                  "delta": {
+                    "raw": "0.8"
+                  }
+                }
+              },
+              {
+                "id": "acetaldehyde",
+                "label": "乙醛",
+                "smiles": "CC=O",
+                "group": "carbonyl",
+                "values": {
+                  "a": {
+                    "raw": "0.2"
+                  },
+                  "delta": {
+                    "raw": "3.5"
+                  }
+                }
+              },
+              {
+                "id": "ether",
+                "label": "乙醚",
+                "smiles": "CCOCC",
+                "group": "other",
+                "values": {
+                  "a": {
+                    "raw": "3.2"
+                  },
+                  "b": {
+                    "raw": "9.8"
+                  }
+                }
+              },
+              {
+                "id": "benzene",
+                "label": "苯",
+                "smiles": "c1ccccc1",
+                "group": "other",
+                "values": {
+                  "a": {
+                    "raw": "0.0009",
+                    "alternate": {
+                      "raw": "1.4",
+                      "unit": "nM",
+                      "where": "演示表 B"
+                    }
+                  },
+                  "b": {
+                    "raw": "0.07"
+                  },
+                  "delta": {
+                    "raw": "4.5"
+                  }
+                }
+              }
+            ]
+          },
+          "title": "8 个样品",
+          "label": "8 个样品的数据探索",
+          "noun": "样品",
+          "idLabel": "名称",
+          "defaultX": "a",
+          "defaultY": "delta"
+        },
+        {
+          "type": "matrix",
+          "id": "outcomes",
+          "matrix": {
+            "rows": [
+              {
+                "id": "a",
+                "label": "样品 A",
+                "smiles": "CCO"
+              },
+              {
+                "id": "b",
+                "label": "样品 B",
+                "smiles": "CC=O"
+              },
+              {
+                "id": "c",
+                "label": "样品 C",
+                "smiles": "CC(C)=O"
+              }
+            ],
+            "columns": [
+              {
+                "id": "x",
+                "label": "试剂 X",
+                "full": "演示用试剂 X"
+              },
+              {
+                "id": "y",
+                "label": "试剂 Y",
+                "full": "演示用试剂 Y"
+              },
+              {
+                "id": "z",
+                "label": "试剂 Z",
+                "full": "演示用试剂 Z"
+              }
+            ],
+            "outcomes": [
+              {
+                "id": "turns",
+                "label": "变色",
+                "tone": "success"
+              },
+              {
+                "id": "stays",
+                "label": "不变",
+                "tone": "accent"
+              },
+              {
+                "id": "untested",
+                "label": "未测",
+                "choiceLabel": "没有做过",
+                "tone": "untested"
+              },
+              {
+                "id": "plot",
+                "label": "仅见于图",
+                "tone": "evidence"
+              }
+            ],
+            "choices": ["turns", "stays", "untested"],
+            "required": ["a:x", "b:y", "c:z"],
+            "cells": [
+              {
+                "row": "a",
+                "column": "x",
+                "outcome": "turns",
+                "scope": "水溶液",
+                "system": "室温，10 分钟",
+                "evidence": [
+                  {
+                    "source": 1,
+                    "locator": "演示表 1，第 1 页",
+                    "quote": "A with X: turned blue."
+                  }
+                ]
+              },
+              {
+                "row": "a",
+                "column": "y",
+                "outcome": "stays",
+                "system": "室温，10 分钟",
+                "evidence": [
+                  {
+                    "source": 1,
+                    "locator": "演示表 1，第 1 页",
+                    "quote": "A with Y: no change."
+                  }
+                ]
+              },
+              {
+                "row": "a",
+                "column": "z",
+                "outcome": "turns",
+                "system": "室温，10 分钟",
+                "evidence": [
+                  {
+                    "source": 1,
+                    "locator": "演示表 1，第 1 页",
+                    "quote": "A with Z: turned blue."
+                  }
+                ],
+                "caveat": "只做了一次，没有重复。"
+              },
+              {
+                "row": "b",
+                "column": "x",
+                "outcome": "turns",
+                "system": "室温，10 分钟",
+                "evidence": [
+                  {
+                    "source": 1,
+                    "locator": "演示表 1，第 1 页",
+                    "quote": "B with X: turned blue."
+                  }
+                ]
+              },
+              {
+                "row": "b",
+                "column": "y",
+                "outcome": "stays",
+                "system": "室温，10 分钟",
+                "evidence": [
+                  {
+                    "source": 1,
+                    "locator": "演示表 1，第 1 页",
+                    "quote": "B with Y: no change."
+                  }
+                ]
+              },
+              {
+                "row": "b",
+                "column": "z",
+                "outcome": "plot",
+                "evidence": [
+                  {
+                    "source": 1,
+                    "locator": "演示图 2，第 2 页"
+                  }
+                ],
+                "gap": "图里画了这一组，正文没有写结论。"
+              },
+              {
+                "row": "c",
+                "column": "x",
+                "outcome": "stays",
+                "system": "室温，10 分钟",
+                "evidence": [
+                  {
+                    "source": 1,
+                    "locator": "演示表 1，第 1 页",
+                    "quote": "C with X: no change."
+                  }
+                ]
+              },
+              {
+                "row": "c",
+                "column": "y",
+                "outcome": "turns",
+                "system": "室温，10 分钟",
+                "evidence": [
+                  {
+                    "source": 1,
+                    "locator": "演示表 1，第 1 页",
+                    "quote": "C with Y: turned blue."
+                  }
+                ]
+              },
+              {
+                "row": "c",
+                "column": "z",
+                "outcome": "untested",
+                "gap": "演示数据里没有做这一组。",
+                "evidence": []
+              }
+            ]
+          },
+          "question": "{row} 加 {column} 会变色吗？",
+          "label": "演示矩阵",
+          "caption": "中性样本的观察结果",
+          "rowHeader": "样品"
+        }
+      ]
+    },
+    {
+      "id": "structures",
+      "number": 3,
+      "title": "结构交互",
+      "short": "结构交互",
+      "minutes": 5,
+      "lead": "结构交互的中性样本。",
+      "refs": [1],
+      "blocks": [
+        {
+          "type": "structure",
+          "id": "pick-atom",
+          "kind": "atoms",
+          "question": "点选氧原子。",
+          "molecule": {
+            "name": "乙醇",
+            "smiles": "CCO",
+            "atoms": 3
+          },
+          "answer": [2],
+          "explanation": "末端是氧。"
+        },
+        {
+          "type": "structure",
+          "id": "pick-bond",
+          "kind": "bonds",
+          "question": "点选与氧相连的键。",
+          "molecule": {
+            "name": "断键示例",
+            "smiles": "CCO",
+            "bonds": 2
+          },
+          "answer": [1],
+          "explanation": "这根键连接碳和氧。"
+        },
+        {
+          "type": "molecule",
+          "name": "手性样品",
+          "smiles": "C[C@H](O)C(=O)O"
+        },
+        {
+          "type": "molecule",
+          "name": "完整样品",
+          "smiles": "CCOC(=O)C1CCN(CC1)C(=O)OC(C)(C)C"
+        },
+        {
+          "type": "structure",
+          "id": "pick-group",
+          "kind": "atoms",
+          "question": "点选环上的原子。",
+          "molecule": {
+            "name": "缩写样品",
+            "smiles": "CCOC(=O)C1CCN(CC1)C(=O)OC(C)(C)C",
+            "abbreviations": ["Boc", "CO2Et"],
+            "atoms": 18
+          },
+          "answer": [8],
+          "explanation": "所选原子位于环上。"
+        },
+        {
+          "type": "molecule",
+          "name": "长链样品",
+          "smiles": "CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC"
+        },
+        {
+          "type": "substituents",
+          "site": "苯环取代基",
+          "variants": [
+            {
+              "name": "氢 · 苯",
+              "smiles": "c1ccccc1"
+            },
+            {
+              "name": "羟基 · 苯酚",
+              "smiles": "Oc1ccccc1"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "diagrams",
+      "number": 4,
+      "title": "图示布局",
+      "short": "图示布局",
+      "minutes": 5,
+      "lead": "图示布局的中性样本。",
+      "refs": [1],
+      "blocks": [
+        {
+          "type": "timeline",
+          "timeline": {
+            "axis": {
+              "from": 2010,
+              "to": 2022,
+              "every": 2
+            },
+            "markers": [
+              {
+                "date": "2014-06",
+                "text": "共晶结构发表"
+              }
+            ],
+            "lanes": [
+              {
+                "label": "项目甲",
+                "spans": [
+                  {
+                    "from": 2010,
+                    "to": 2014,
+                    "text": "四年，筛了三百个类似物"
+                  }
+                ],
+                "events": [
+                  {
+                    "date": 2010,
+                    "text": "建立细胞筛选"
+                  },
+                  {
+                    "date": "2015-03",
+                    "text": "候选化合物\n进入临床前"
+                  },
+                  {
+                    "date": "2019-11-20",
+                    "text": "获批",
+                    "accent": true
+                  }
+                ]
+              },
+              {
+                "label": "项目乙",
+                "events": [
+                  {
+                    "date": 2012,
+                    "text": "从文献化合物起步"
+                  },
+                  {
+                    "between": [2014, 2017],
+                    "text": "转折：换母核"
+                  },
+                  {
+                    "date": "2016-09",
+                    "text": "候选化合物"
+                  },
+                  {
+                    "date": "2020-02",
+                    "text": "获批",
+                    "accent": true
+                  }
+                ]
+              }
+            ],
+            "brackets": [
+              {
+                "from": 2010,
+                "to": 2019,
+                "text": "九年"
+              }
+            ]
+          }
+        },
+        {
+          "type": "flow",
+          "flow": {
+            "nodes": [
+              {
+                "id": "start",
+                "text": "样品",
+                "kind": "end"
+              },
+              {
+                "id": "a",
+                "text": "来源甲"
+              },
+              {
+                "id": "b",
+                "text": "来源乙"
+              },
+              {
+                "id": "c",
+                "text": "来源丙"
+              },
+              {
+                "id": "pool",
+                "text": "合并后复测"
+              },
+              {
+                "id": "out",
+                "text": "剔除干扰",
+                "kind": "note",
+                "tone": "muted"
+              },
+              {
+                "id": "ask",
+                "text": "活性仍在？",
+                "kind": "ask"
+              },
+              {
+                "id": "keep",
+                "text": "进入下一轮",
+                "kind": "end",
+                "tone": "accent"
+              },
+              {
+                "id": "drop",
+                "text": "放弃",
+                "tone": "muted"
+              }
+            ],
+            "edges": [
+              "start > a",
+              "start > b",
+              "start > c",
+              {
+                "from": ["a", "b", "c"],
+                "to": "pool"
+              },
+              {
+                "from": "pool",
+                "to": "out",
+                "side": true
+              },
+              "pool > ask",
+              {
+                "from": "ask",
+                "to": "keep",
+                "text": "是"
+              },
+              {
+                "from": "ask",
+                "to": "drop",
+                "text": "否"
+              }
+            ]
+          }
         }
       ]
     }

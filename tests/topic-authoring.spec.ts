@@ -89,6 +89,15 @@ test("generated chapters compose the shared shell and the block catalogue", asyn
     await expect(
       page.getByRole("heading", { level: 1, name: "新增章节" }),
     ).toBeFocused();
+    await expect(page.getByRole("status").last()).toHaveText(/\S/);
+    await page.goBack();
+    await expect(
+      page.getByRole("heading", { level: 1, name: "开始学习" }),
+    ).toBeFocused();
+    await page.goForward();
+    await expect(
+      page.getByRole("heading", { level: 1, name: "新增章节" }),
+    ).toBeFocused();
     await expect(page.locator("article.page-wide")).toBeVisible();
     await expect(page.getByText("块里的正文", { exact: false })).toBeVisible();
     await expect(

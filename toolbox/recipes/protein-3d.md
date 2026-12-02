@@ -2,11 +2,11 @@
 
 先确定真实结构文件及来源、链、配体和需要解释的区域。页面需要用户旋转、缩放或选择残基时，可在该页按需引入 3Dmol.js，并把结构文件作为项目资源由同域名提供。
 
-## 选哪一个
+## 选择展示内容
 
-只旋转和高亮：看 `src/showcase/ProteinViewer.vue`，结构文件为 `public/showcase/1crn.pdb`，来源为 [RCSB PDB 1CRN](https://www.rcsb.org/structure/1CRN)。组件在点击后才加载 3Dmol.js 与同域结构文件；无 WebGL 时提供来源链接和文字说明。正式专题通过共享结构块提供核对过的结构、链和说明。
-
-要让读者量距离、点预设的接触：用共享的 `StructureLab`，演示在 `/showcase/structure`，props 与数据形状见 `GUIDE.md` 的“结构量距”。两者职责分别为：`ProteinViewer` 不读取原子、不算数，`StructureLab` 解析坐标并由坐标算出每个显示的距离。页面文字要引用某个原子间距离，或结论依赖几个残基的相对位置时用 `StructureLab`，其余用 `ProteinViewer`。
+专题通过 `structure-lab` 块展示核对过的坐标、链和来源。
+读者可以旋转、缩放、选择两个原子量距，也可以读取内容指定的预设距离。
+数据契约见 `toolbox/GUIDE.md` 的「结构量距」，中性样本见 `tests/fixtures/content/sites/instruments/content.json`。
 
 ## 用 StructureLab 的步骤
 

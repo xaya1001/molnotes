@@ -76,7 +76,7 @@ jobs:
       - run: npm run format:check
       - run: npm run check
         if: needs.plan.outputs.mode != 'docs'
-      - run: node --test tests/ci-plan.test.ts tests/checked-workflow.test.ts
+      - run: node --test tests/ci-plan.test.ts tests/checked-workflow.test.ts tests/toolbox-docs.test.ts
         if: needs.plan.outputs.mode == 'docs'
 
   e2e:

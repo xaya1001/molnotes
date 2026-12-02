@@ -623,7 +623,7 @@ const exerciseFields =
     " ",
   );
 
-const blockFields: Record<string, string[]> = {
+export const blockFields: Record<string, string[]> = {
   "figure-ref":
     "ref variant frame numbers focus caption alt presentation".split(" "),
   "source-pages": ["source"],
@@ -698,7 +698,7 @@ const blockFields: Record<string, string[]> = {
   tabs: "label items default".split(" "),
   quiz: "questions diagnostic".split(" "),
   reading: "scope title".split(" "),
-};
+} satisfies Record<TopicBlock["type"], string[]>;
 
 const tones: readonly unknown[] = ["note", "caution", "evidence"];
 

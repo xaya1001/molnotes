@@ -50,7 +50,7 @@ const atoms = parsePdb(pdb);
 const entry = () => ({
   id: "demo",
   label: "demo · 配体",
-  url: "/showcase/demo.pdb",
+  url: "/sites/sample/static/demo.pdb",
   source: { pdb: "1ABC", title: "A neutral demo", resolution: 1.8 },
   subset: {
     residues: { A: [10, 12] },
@@ -373,34 +373,20 @@ test("selections, residue ranges and tags read the coordinates", () => {
   assert.equal(residueTag(atoms, "A", 100), "LIG100");
 });
 
-test("the showcase demo subset matches what it declares", () => {
-  const demo = JSON.parse(
-    readFileSync(
-      new URL("../src/showcase/structures.json", import.meta.url),
-      "utf8",
-    ),
+test("the sample structure and its measurement agree with the published coordinates", () => {
+  const root = new URL(
+    "./fixtures/content/sites/instruments/",
+    import.meta.url,
   );
-  const defined = defineStructureSet({
-    fetchedOn: demo.fetchedOn,
-    entries: demo.entries.map((e: ReturnType<typeof entry>) => ({
-      ...e,
-      url: `/showcase/${e.id}.pdb`,
-    })),
-  });
-  for (const e of defined.entries) {
-    const text = readFileSync(
-      new URL(`../public/showcase/${e.id}.pdb`, import.meta.url),
-      "utf8",
-    );
-    assert.match(text, new RegExp(`SUBSET OF RCSB PDB ${e.source.pdb}`));
-    assert.match(text, /SOURCE FILE SHA-256 [0-9a-f]{64}/);
-    assert.ok(text.includes(`FETCHED ${demo.fetchedOn}`));
-    const demoAtoms = parsePdb(text);
-    verifyStructure(e, demoAtoms);
-    // L99A: alanine at 99, where the wild-type enzyme has leucine
-    assert.equal(
-      findAtom(demoAtoms, { chain: "A", resi: 99, atom: "CB" }).resn,
-      "ALA",
-    );
-  }
+  const { chapters } = JSON.parse(
+    readFileSync(new URL("content.json", root), "utf8"),
+  );
+  const { set } = chapters[0].blocks.find(
+    (block: { type: string }) => block.type === "structure-lab",
+  );
+  const coordinates = parsePdb(
+    readFileSync(new URL("static/sample.pdb", root), "utf8"),
+  );
+  for (const entry of defineStructureSet(set).entries)
+    verifyStructure(entry, coordinates);
 });

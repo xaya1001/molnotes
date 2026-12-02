@@ -1,108 +1,10 @@
-import { expect, test, type Page } from "./helpers/test.ts";
-
-const pages = [
-  ["/showcase/", "工具箱示例"],
-  ["/showcase/elements", "正文元素"],
-  ["/showcase/steps", "组合图示"],
-  ["/showcase/curves", "公式与曲线"],
-  ["/showcase/molecule", "二维分子结构"],
-  ["/showcase/data", "数据表与散点"],
-  ["/showcase/matrix", "预测矩阵"],
-  ["/showcase/protein", "蛋白三维结构"],
-  ["/showcase/structure", "结构量距"],
-  ["/showcase/video", "讲解视频"],
-] as const;
-
-function pageHeading(page: Page, name: string) {
-  return page.getByRole("heading", { level: 1, name, exact: true });
-}
-
-test("every showcase page opens directly from its path", async ({ page }) => {
-  for (const [path, title] of pages) {
-    await page.goto(path);
-    await expect(pageHeading(page, title)).toBeVisible();
-    const expectedTitle =
-      title === "工具箱示例"
-        ? "工具箱示例 · 分子笔记"
-        : `${title} · 工具箱示例 · 分子笔记`;
-    await expect(page).toHaveTitle(expectedTitle);
-    await expect(
-      page.getByRole("navigation", { name: "专题目录" }).getByRole("link", {
-        name: title === "工具箱示例" ? "概览" : title,
-      }),
-    ).toHaveAttribute("aria-current", "page");
-  }
-});
-
-test("the pager moves through sections, focuses the new heading and keeps history", async ({
-  page,
-}) => {
-  await page.goto("/showcase/elements");
-  await page.getByRole("link", { name: /下一节\s*组合图示/ }).click();
-  await expect(page).toHaveURL(/\/showcase\/steps$/);
-  await expect(pageHeading(page, "组合图示")).toBeFocused();
-  await expect(page.getByRole("status").last()).toHaveText(/\S/);
-  await page.goBack();
-  await expect(pageHeading(page, "正文元素")).toBeFocused();
-  await page.getByRole("link", { name: /上一节\s*概览/ }).click();
-  await expect(page).toHaveURL(/\/showcase\/$/);
-});
-
-test("an unknown path shows a not-found page inside the topic", async ({
-  page,
-}) => {
-  await page.goto("/showcase/no-such-page");
-  await expect(pageHeading(page, "页面不存在")).toBeVisible();
-  await page.getByRole("link", { name: "回到本专题首页" }).click();
-  await expect(pageHeading(page, "工具箱示例")).toBeVisible();
-});
-
-test("showcase pages fit a narrow screen", async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 844 });
-  for (const [path] of pages) {
-    await page.goto(path);
-    expect(
-      await page.evaluate(() => document.documentElement.scrollWidth),
-    ).toBeLessThanOrEqual(390);
-  }
-});
-
-test("the dialog returns focus to the control that opened it", async ({
-  page,
-}) => {
-  await page.goto("/showcase/elements");
-  const opener = page.getByRole("button", { name: "查看补充说明" });
-  await opener.focus();
-  await opener.press("Enter");
-  const dialog = page.getByRole("dialog");
-  await expect(dialog).toBeVisible();
-  const close = dialog.getByRole("button");
-  await expect(close).toBeFocused();
-  await page.keyboard.press("Tab");
-  await expect(close).toBeFocused();
-  await page.keyboard.press("Escape");
-  await expect(dialog).toBeHidden();
-  await expect(opener).toBeFocused();
-  await opener.press("Enter");
-  await close.click();
-  await expect(dialog).toBeHidden();
-  await expect(opener).toBeFocused();
-});
-
-test("the curve responds to its controls", async ({ page }) => {
-  await page.goto("/showcase/curves");
-  await page.getByRole("slider", { name: /斜率/ }).fill("4");
-  await expect(page.getByText("斜率 k：4")).toBeVisible();
-  await expect(
-    page.getByRole("img", { name: "y 随 x 变化的曲线" }),
-  ).toBeVisible();
-});
+import { expect, test } from "./helpers/test.ts";
 
 test("figures open in a zoomable viewer and report images that fail", async ({
   page,
 }) => {
-  await page.goto("/showcase/molecule");
-  const figure = page.getByRole("img", { name: /乙醇的二维结构/ });
+  await page.goto("/sites/instruments/instruments");
+  const figure = page.getByRole("img", { name: /合成线段/ });
   await figure.scrollIntoViewIfNeeded();
   await expect
     .poll(() =>
@@ -111,89 +13,43 @@ test("figures open in a zoomable viewer and report images that fail", async ({
     .toBeGreaterThan(0);
   // The closed viewer must not hold a second copy, which would load every
   // page image eagerly and make src-based locators ambiguous.
-  await expect(page.locator('img[src$="ethanol.svg"]')).toHaveCount(1);
-  const opener = page.getByRole("button", { name: /放大查看/ });
-  await opener.click();
-  const viewer = page.getByRole("dialog", { name: /乙醇/ });
+  await expect(page.locator('img[src$="sample.svg"]')).toHaveCount(1);
+  const opener = page.getByRole("button", { name: "放大查看：合成图示" });
+  await opener.focus();
+  await opener.press("Enter");
+  const viewer = page.getByRole("dialog", { name: "合成图示" });
+  const fit = viewer.getByRole("button", { name: "适应窗口" });
+  const close = viewer.getByRole("button", { name: "关闭图片" });
+  await expect(fit).toBeFocused();
+  await page.keyboard.press("Shift+Tab");
+  await expect(close).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(fit).toBeFocused();
   const image = viewer.getByRole("img");
   const fitted = (await image.boundingBox())!.width;
   await viewer.getByRole("button", { name: "放大图片" }).click();
   expect((await image.boundingBox())!.width).toBeGreaterThan(fitted);
-  await viewer.getByRole("button", { name: "适应窗口" }).click();
+  await fit.click();
   expect((await image.boundingBox())!.width).toBeCloseTo(fitted, 0);
   await page.keyboard.press("Escape");
   await expect(viewer).toBeHidden();
   await expect(opener).toBeFocused();
 
-  await page.route("**/ethanol.svg", (route) => route.abort());
+  await page.route("**/sample.svg", (route) => route.abort());
   await page.reload();
   await figure.scrollIntoViewIfNeeded();
-  await page.getByRole("button", { name: /放大查看/ }).click();
+  await page.getByRole("button", { name: "放大查看：合成图示" }).click();
   await expect(
-    page.getByRole("dialog", { name: /乙醇/ }).getByRole("alert"),
+    page.getByRole("dialog", { name: "合成图示" }).getByRole("alert"),
   ).toHaveText(/图片无法加载/);
-});
-
-test("media demos load inside their frames", async ({ page }) => {
-  await page.goto("/showcase/video");
-  await expect
-    .poll(() =>
-      page
-        .locator("video")
-        .evaluate((video: HTMLVideoElement) => video.duration),
-    )
-    .toBe(5);
-
-  await page.goto("/showcase/protein");
-  await page.getByRole("button", { name: "加载三维结构" }).click();
-  await expect(page.getByText(/结构已加载/)).toBeVisible({ timeout: 15_000 });
-  const proteinCanvas = page.locator(".structure-canvas canvas");
-  await expect(proteinCanvas).toBeVisible();
-  expect(
-    await proteinCanvas.evaluate((canvas) => {
-      const parent = canvas.parentElement!.getBoundingClientRect();
-      const image = canvas.getBoundingClientRect();
-      return (
-        image.left >= parent.left - 1 &&
-        image.top >= parent.top - 1 &&
-        image.right <= parent.right + 1 &&
-        image.bottom <= parent.bottom + 1
-      );
-    }),
-  ).toBe(true);
-});
-
-test("the structure lab measures from the coordinate file and fits a 390 px screen", async ({
-  page,
-}) => {
-  await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto("/showcase/structure");
-  const lab = page.getByRole("region", { name: "三维结构" });
-  await expect(lab.getByRole("link", { name: "RCSB PDB 181L" })).toBeVisible();
-  const preset = lab.getByRole("button", { name: /3\.58 Å\s+苯 C5 … A99/ });
-  await expect(preset).toBeVisible();
-  await lab.getByRole("button", { name: "加载三维结构" }).click();
-  await expect(lab.getByText(/拖动旋转/)).toContainText(
-    "绿：苯；橙：空腔内壁残基",
-    { timeout: 15_000 },
-  );
-  await expect(lab.locator("canvas")).toBeVisible();
-  await expect(lab.getByLabel("标出 A99 / V111 / L118")).toBeChecked();
-  await preset.click();
-  await expect(lab.getByRole("list", { name: "已量的距离" })).toContainText(
-    "3.58 Å",
-  );
-  expect(
-    await page.evaluate(
-      () => document.documentElement.scrollWidth <= window.innerWidth,
-    ),
-  ).toBe(true);
+  await close.click();
+  await expect(opener).toBeFocused();
 });
 
 test("the data explorer sorts, keeps bounds marked and leaves missing cells out of the plot", async ({
   page,
 }) => {
-  await page.goto("/showcase/data");
+  await page.goto("/sites/instruments/observations");
   const explorer = page.getByRole("region", { name: "8 个样品的数据探索" });
   const rows = explorer.locator("tbody tr");
   const row = (name: string) =>
@@ -268,7 +124,7 @@ test("the data explorer sorts, keeps bounds marked and leaves missing cells out 
 test("the prediction matrix opens after every required cell and never fills an untested one", async ({
   page,
 }) => {
-  await page.goto("/showcase/matrix");
+  await page.goto("/sites/instruments/observations");
   const grid = page.getByRole("region", { name: "演示矩阵" });
   async function predict(id: string, option: string) {
     const card = page.getByTestId(`matrix-${id}`);
