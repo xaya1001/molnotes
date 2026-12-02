@@ -8,7 +8,15 @@ type SyncDocument = {
 };
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mergeRecords } from "../src/ui/record-sync.ts";
+import { mergeRecords, recordSync } from "../src/ui/record-sync.ts";
+
+function draftStorage(items = new Map<string, string>()) {
+  return {
+    getItem: (key: string) => items.get(key) ?? null,
+    setItem: (key: string, value: string) => items.set(key, value),
+    removeItem: (key: string) => items.delete(key),
+  };
+}
 test("merges independent leaves, membership changes and intentional deletions", () => {
   const base = {
     complete: ["a"],
@@ -213,11 +221,7 @@ test("a response rejected by the current content codec does not advance the clie
 test("pending drafts survive reload, merge remote edits, and retain conflicts until explicit resolution", async () => {
   const { recordSync } = await import("../src/ui/record-sync.ts");
   const items = new Map<string, string>();
-  const storage = {
-    getItem: (key: string) => items.get(key) ?? null,
-    setItem: (key: string, value: string) => items.set(key, value),
-    removeItem: (key: string) => items.delete(key),
-  };
+  const storage = draftStorage(items);
   const original = globalThis.fetch;
   let remote: { notes: Record<string, string>; bookmarks: string[] } = {
       notes: { a: "old" },
@@ -278,3 +282,58 @@ test("pending drafts survive reload, merge remote edits, and retain conflicts un
     globalThis.fetch = original;
   }
 });
+
+for (const when of ["before", "after"]) {
+  test(`a reset survives a pending PUT committed ${when} the reload reads records`, async (t) => {
+    let remote: { cells: Record<string, number>; bookmarks: string[] } = {
+      cells: {},
+      bookmarks: [],
+    };
+    let submitted: typeof remote | undefined;
+    let revision = 0;
+    const reply = Promise.withResolvers<Response>();
+    t.mock.method(
+      globalThis,
+      "fetch",
+      async (_url: string, init: RequestInit) => {
+        if (init.method === "PUT") {
+          if (new Headers(init.headers).get("If-Match") !== `"${revision}"`)
+            return new Response(null, { status: 412 });
+          const document = JSON.parse(String(init.body));
+          if (!submitted) {
+            submitted = document;
+            return reply.promise;
+          }
+          remote = document;
+          revision++;
+        }
+        return Response.json(remote, { headers: { ETag: `"${revision}"` } });
+      },
+    );
+
+    const storage = draftStorage();
+    const client = () =>
+      recordSync<typeof remote>("/records", undefined, storage);
+    const first = client();
+    const current = await first.load();
+    current.cells = { "a:x": 0, "b:y": 1 };
+    const saving = first.save(structuredClone(current));
+    delete current.cells["a:x"];
+    first.stage(current);
+    reply.reject(new TypeError("Page unloaded"));
+    await assert.rejects(saving, /Page unloaded/);
+
+    function commitWithRemoteBookmark() {
+      assert.ok(submitted);
+      remote = { ...submitted, bookmarks: ["other"] };
+      revision++;
+    }
+    if (when === "before") commitWithRemoteBookmark();
+    const restored = client();
+    const draft = await restored.load();
+    assert.deepEqual(draft.cells, { "b:y": 1 });
+    if (when === "after") commitWithRemoteBookmark();
+    await restored.save(draft);
+    assert.deepEqual(remote, { cells: { "b:y": 1 }, bookmarks: ["other"] });
+  });
+}

@@ -9,12 +9,24 @@ export function mergeRecords<T>(
   base: T | undefined,
   local: T,
   remote: T,
+  key = "",
+  resolve = false,
+): T {
+  return mergeFrom([base], local, remote, key, resolve);
+}
+
+// On reload, a PUT still awaiting its response may already be on the server.
+// Changes made after it was sent must survive either version of the record.
+function mergeFrom<T>(
+  bases: (T | undefined)[],
+  local: T,
+  remote: T,
   key?: string,
   resolve?: boolean,
 ): T;
 // Records are JSON documents, merged field by field.
-export function mergeRecords(
-  base: unknown,
+function mergeFrom(
+  bases: unknown[],
   local: unknown,
   remote: unknown,
   key = "",
@@ -24,29 +36,34 @@ export function mergeRecords(
     return (local.opened as number) >= (remote.opened as number)
       ? local
       : remote;
-  if (equal(local, base)) return remote;
-  if (equal(remote, base) || equal(local, remote)) return local;
+  if (bases.every((base) => equal(local, base))) return remote;
+  if (bases.some((base) => equal(remote, base)) || equal(local, remote))
+    return local;
   if (
     ["complete", "bookmarks"].includes(key) &&
-    Array.isArray(base) &&
+    bases.every(Array.isArray) &&
     Array.isArray(local) &&
     Array.isArray(remote)
   ) {
-    return [...new Set([...base, ...local, ...remote])].filter((id) =>
-      local.includes(id) === base.includes(id)
+    return [...new Set([...bases[0], ...local, ...remote])].filter((id) =>
+      bases.every((base) => local.includes(id) === base.includes(id))
         ? remote.includes(id)
         : local.includes(id),
     );
   }
-  if (object(local) && object(remote) && (base === undefined || object(base))) {
+  if (
+    object(local) &&
+    object(remote) &&
+    bases.every((base) => base === undefined || object(base))
+  ) {
     const result: Record<string, unknown> = {};
     for (const field of new Set([
-      ...Object.keys(base ?? {}),
+      ...Object.keys(bases[0] ?? {}),
       ...Object.keys(local),
       ...Object.keys(remote),
     ])) {
-      const value = mergeRecords(
-        base?.[field],
+      const value = mergeFrom(
+        bases.map((base) => base?.[field]),
         local[field],
         remote[field],
         field,
@@ -77,11 +94,15 @@ export function recordSync<T>(
   let base: T | undefined,
     etag: string | null = null,
     conflicted = false;
+  let submitted: T[] = [];
   let pending = false;
   function stage(document: T) {
     if (!storage) return;
     validate(document);
-    storage.setItem(key, JSON.stringify({ base, document, conflicted }));
+    storage.setItem(
+      key,
+      JSON.stringify({ base, submitted, document, conflicted }),
+    );
     pending = true;
   }
   async function request(
@@ -110,12 +131,15 @@ export function recordSync<T>(
         const draft = JSON.parse(saved);
         validate(draft.base);
         validate(draft.document);
+        submitted = draft.submitted ?? [];
+        submitted.forEach(validate);
+        const bases = [draft.base, ...submitted];
         let merged: T;
         try {
-          merged = mergeRecords(draft.base, draft.document, base);
+          merged = mergeFrom(bases, draft.document, base);
           conflicted = draft.conflicted === true;
         } catch {
-          merged = mergeRecords(draft.base, draft.document, base, "", true);
+          merged = mergeFrom(bases, draft.document, base, "", true);
           conflicted = true;
         }
         validate(merged);
@@ -133,15 +157,22 @@ export function recordSync<T>(
     },
     async save(local: T, resolve = false, current = () => local): Promise<T> {
       if (conflicted && !resolve) throw new Error(conflictMessage);
+      const previousSubmissions = submitted;
+      const bases = [base, ...previousSubmissions];
       let candidate = local,
         expected = etag;
       if (resolve) {
         const latest = await request({ cache: "no-store" });
-        candidate = mergeRecords(base, local, latest.document, "", true);
+        candidate = mergeFrom(bases, local, latest.document, "", true);
         expected = latest.etag;
       }
       for (let attempt = 0; attempt < 3; attempt++) {
         try {
+          if (
+            storage &&
+            !previousSubmissions.some((sent) => equal(sent, local))
+          )
+            submitted = [...previousSubmissions, local];
           const value = await request({
             method: "PUT",
             headers: {
@@ -159,6 +190,7 @@ export function recordSync<T>(
             conflicted = true;
           }
           validate(rebased);
+          submitted = [];
           base = value.document;
           etag = value.etag;
           if (equal(rebased, value.document) && !conflicted) {
@@ -167,11 +199,12 @@ export function recordSync<T>(
           } else stage(rebased);
           return structuredClone(rebased);
         } catch (error) {
-          if (!(error instanceof RecordRequestError) || error.status !== 412)
-            throw error;
+          if (!(error instanceof RecordRequestError)) throw error;
+          submitted = previousSubmissions;
+          if (error.status !== 412) throw error;
           const latest = await request({ cache: "no-store" });
           try {
-            candidate = mergeRecords(base, local, latest.document, "", resolve);
+            candidate = mergeFrom(bases, local, latest.document, "", resolve);
           } catch (cause) {
             conflicted = true;
             stage(current());
