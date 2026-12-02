@@ -29,5 +29,5 @@
     "toolbox/**/*.ts",
     "*.ts"
   ],
-  "exclude": ["tests/fixtures", "toolbox/video"]
+  "exclude": ["tests/fixtures"]
 }

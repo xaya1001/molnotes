@@ -227,11 +227,8 @@ const table = defineDataTable({
 | 蛋白或配体三维结构 | [三维结构 recipe](recipes/protein-3d.md)，`StructureLab`（量距）、旋转与缩放 | 按需加载的结构查看器         |
 | 资料书架查询       | `python3 -I scripts/material.py`                                             | 原文页图、章节文字与引用渲染 |
 | 文字自检           | `node scripts/prose-check.ts [slug]` / `notes/<目录>[/<篇名>.md]`            | 长句与伪公式建议清单         |
-| 固定讲解视频       | [视频 recipe](recipes/explainer-video.md) 与 `npm run video:render`          | 嵌入章节的视频               |
 
 每个正式页面在内容工作目录的 `sites/<slug>/` 内保存其用户路径、内容依据、所用素材与数据、图示假设和验收方法。文字与图示表达同一来源。组合图示先确定各图含义与阅读顺序；参数模拟先确定计算函数和单位，再绘图。
-
-示例页的二维结构使用 RDKit 生成的乙醇 SVG；三维结构使用 RCSB PDB 1CRN 坐标；视频使用中性 A/B 动画。这些示例证明制作与嵌入路径可运行，具体科学解释仍由专题内容和来源决定。
 
 完整的块用法见中性样本 `tests/fixtures/content/sites/`：`sample` 与 `instruments` 覆盖学习型专题，`fable-patent` 覆盖专利数据块。
 

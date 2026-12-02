@@ -12,7 +12,6 @@ export default defineConfig({
       "toolbox/**/*.ts",
       "*.ts",
     ],
-    // The video composition needs React's JSX types, which the project does not install.
-    exclude: ["toolbox/video/**", "tests/fixtures/**"],
+    exclude: ["tests/fixtures/**"],
   },
 });
