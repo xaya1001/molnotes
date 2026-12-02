@@ -117,6 +117,46 @@ test("forming arrows retain the new bond midpoint with clearance", () => {
   assert.ok(Math.abs(shape.vertices[0].y) <= B * 0.22);
 });
 
+test("authored fishhook bends select either side of a shared bond corner", () => {
+  const atoms = {
+    a: { point: { x: 0, y: 0 }, labelled: false },
+    b: { point: { x: B, y: 0 }, labelled: false },
+    c: { point: { x: B, y: -2 * B }, labelled: false },
+  };
+  const at = (atom: string) => ({ molecule: "m", atom });
+  const source = { x: B / 2, y: 0 };
+  const midpoint = { x: B, y: -B };
+  for (const bend of ["left", "right"] as const) {
+    const [shape] = electronArrowShapes(
+      [
+        {
+          arrow: {
+            id: "transfer",
+            from: { kind: "pi", atoms: [at("a"), at("b")] },
+            to: { kind: "formingBond", atoms: [at("b"), at("c")] },
+            electrons: 1,
+            bend,
+          },
+          from: { kind: "pi", atoms: ["a", "b"], point: source },
+          to: { kind: "formingBond", atoms: ["b", "c"], point: midpoint },
+        },
+      ],
+      atoms,
+      [["a", "b"]],
+      [],
+      B,
+      20,
+    );
+    assert.ok(shape);
+    assert.deepEqual(shape.vertices[0], midpoint);
+    const start = shape.points[0];
+    const side =
+      (midpoint.x - source.x) * (start.y - source.y) -
+      (midpoint.y - source.y) * (start.x - source.x);
+    assert.ok(bend === "left" ? side < 0 : side > 0);
+  }
+});
+
 test("homolysis separates bond origins and draws one barb per electron", () => {
   const atoms = {
     a: { point: { x: 0, y: 0 }, labelled: false },

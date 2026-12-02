@@ -604,6 +604,7 @@ Each lone-pair dot measures two stroke widths, and the line joining the dots is 
 A radical ion places its electron beside the charge as one mark under the charge placement rule.
 Electron-arrow sources occupy the clear sector facing their target first, followed by remaining radical electrons, lone pairs and charges in that order.
 The arrow starts outside its source mark, with clearance from labels, charges and bonds.
+An electron arrow's authored `side` takes precedence over automatic curvature, including when the source and forming bonds share an atom.
 Authored mark offsets and `chargeAngles` take precedence.
 `LABEL_IN_RING` reports a folded terminal label whose box centre lies inside a visible ring that does not contain its label-bearing atom.
 Disconnected components remain valid.

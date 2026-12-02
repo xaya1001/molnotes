@@ -920,10 +920,8 @@ export function electronArrowShapes(
           nearest(c.points.slice(3, 18), other.slice(3, 18), Infinity) <
           B * 0.6,
       ).length;
-    const sides =
-      arrow.bend || forced
-        ? [forced ?? (arrow.bend === "right" ? 1 : -1)]
-        : [1, -1];
+    if (arrow.bend) forced = arrow.bend === "right" ? 1 : -1;
+    const sides = forced === undefined ? [1, -1] : [forced];
     const ownAtom = to.kind === "atom" && fa.includes(ta[0]);
     const candidates: { score: number[]; side: number; curve: Candidate }[] =
       [];
