@@ -304,8 +304,7 @@ async function load() {
   }
 }
 function dispose() {
-  if (container.value) container.value.innerHTML = "";
-  viewer?.clear();
+  viewer?.destroy();
   viewer = undefined;
   residueLabels = [];
   status.value = "idle";
@@ -323,7 +322,7 @@ loadCoordinates();
 onUnmounted(() => {
   disposed = true;
   window.removeEventListener("resize", resize);
-  viewer?.clear();
+  viewer?.destroy();
 });
 
 const subsetNote = computed(() => {

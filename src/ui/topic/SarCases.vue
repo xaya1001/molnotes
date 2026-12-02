@@ -158,8 +158,7 @@ function ids(a: string, b: string) {
                     path: `/${collection.route}`,
                     query: { ids: ids(a, b).join(',') },
                   }"
-                  >{{ ids(a, b).length }}</RouterLink
-                ><span v-else>0</span>
+                  >{{ ids(a, b).length }}</RouterLink><span v-else>0</span>
               </td>
             </tr>
           </tbody>

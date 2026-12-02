@@ -657,8 +657,10 @@ const rows = computed(() =>
         :class="{ 'timeline--accent': m.accent }"
         :style="layout ? markerStyle(i) : { visibility: 'hidden' }"
       >
-        <span class="timeline-date">{{ m.show }}</span
-        ><DiagramText v-if="m.text" :text="m.text" />
+        <span class="timeline-date">{{ m.show }}</span><DiagramText
+          v-if="m.text"
+          :text="m.text"
+        />
       </div>
       <div
         v-for="(m, k) in belowMarkers"
@@ -684,8 +686,7 @@ const rows = computed(() =>
       >
         <span v-if="label.item.show" class="timeline-date">{{
           label.item.show
-        }}</span
-        ><span class="timeline-text"
+        }}</span><span class="timeline-text"
           ><DiagramText :text="label.item.text"
         /></span>
       </div>

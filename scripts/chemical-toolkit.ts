@@ -1,4 +1,4 @@
-import type { AbbreviatedGroup } from "../shared/molecule-abbreviations.ts";
+import { readFileSync } from "node:fs";
 import {
   Worker,
   MessageChannel,
@@ -6,6 +6,7 @@ import {
   type MessagePort,
   workerData,
 } from "node:worker_threads";
+import type { AbbreviatedGroup } from "../shared/molecule-abbreviations.ts";
 import { isObject } from "../shared/json.ts";
 import type {
   ChemicalMolecule,
@@ -36,6 +37,10 @@ export interface ChemicalConnection {
   port: MessagePort;
   flag: SharedArrayBuffer;
 }
+const materialRequirements = readFileSync(
+  new URL("./requirements-material.txt", import.meta.url),
+  "utf8",
+).split(/\r?\n/);
 let owner: Worker | undefined;
 let clientSequence = 0;
 let ready: Promise<void> | undefined;
@@ -110,8 +115,13 @@ export async function loadPythonToolkit(): Promise<PythonToolkit> {
   const connection: ChemicalConnection =
     workerData?.chemical ?? (await chemicalConnection());
   const toolkit = pythonToolkit(connection);
-  if (toolkit.version() !== "2026.09.1")
-    throw new Error("Chemical figures require RDKit 2026.09.1");
+  const version = toolkit.version();
+  // PyPI omits the leading zero in RDKit's release month.
+  const requirement = `rdkit==${version.replace(/\b0+(?=\d)/g, "")}`;
+  if (!materialRequirements.includes(requirement))
+    throw new Error(
+      `RDKit ${version} does not match the pin in scripts/requirements-material.txt`,
+    );
   return toolkit;
 }
 export function pythonToolkit(connection: ChemicalConnection): PythonToolkit {

@@ -318,8 +318,9 @@ function alternativeLabel(
                       v-for="id in a.examples"
                       :key="id"
                       :to="`/${examples!.route}/${id}`"
-                      >{{ id }} </RouterLink
-                    ><span v-if="!a.examples.length">无实施例</span>
+                      >{{ id }} </RouterLink><span v-if="!a.examples.length"
+                      >无实施例</span
+                    >
                   </td>
                 </tr>
                 <tr v-for="r in g.outside" :key="r.id">

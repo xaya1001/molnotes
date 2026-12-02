@@ -79,8 +79,7 @@ const results = computed(() => {
           <li v-for="note in results.notes.items" :key="note.path">
             <a :href="`${note.path}?q=${encodeURIComponent(text)}`">{{
               note.title
-            }}</a
-            ><span class="search-context">{{ note.directoryTitle }}</span>
+            }}</a><span class="search-context">{{ note.directoryTitle }}</span>
             <p class="search-excerpt">
               <template v-for="(part, i) in snippet(note.text, text)" :key="i"
                 ><strong v-if="part.hit">{{ part.text }}</strong

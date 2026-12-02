@@ -16,8 +16,7 @@ const state = records.records;
         :aria-pressed="state.complete.includes(id)"
         @click="toggle('complete', id)"
       >
-        {{ state.complete.includes(id) ? "已读" : "标记已读" }}</button
-      ><button
+        {{ state.complete.includes(id) ? "已读" : "标记已读" }}</button><button
         class="button"
         :aria-pressed="state.bookmarks.includes(id)"
         @click="toggle('bookmarks', id)"
