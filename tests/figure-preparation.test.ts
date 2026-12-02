@@ -1436,6 +1436,119 @@ test("the linear-centre rule distinguishes bent double-bond centres", async () =
   }
 });
 
+test("radical and lone-pair markers retain readable diameters and separation", async () => {
+  const compiled = await compileFigure({
+    kind: "scheme",
+    states: {
+      sample: {
+        compounds: { structure: { smiles: "C[OH:1].[CH2:2]C" } },
+        labels: [
+          { id: "pair", at: "1", kind: "lonePair" },
+          { id: "single", at: "2", kind: "radical" },
+        ],
+      },
+    },
+    arrows: {},
+    views: { sample: { items: ["sample"] } },
+  });
+  const frame = await prepareFigure(
+    compiled.entries,
+    { ...compiled.reference, frame: "sample" },
+    { toolkit, fonts, style },
+  );
+  const line = parseFloat(style.values["--chemical-line"]);
+  const sizes = new Map<string, number[]>();
+  walkGeometry(frame.root, (node) => {
+    if (node.kind !== "group") return;
+    const id = node.attributes["data-label"];
+    if (id !== "pair" && id !== "single") return;
+    const dots = node.children.filter((child) => child.kind === "ellipse");
+    sizes.set(
+      id,
+      dots.map((dot) => dot.bounds!.width),
+    );
+    if (id === "pair") {
+      assert.equal(dots.length, 2);
+      assert.ok(
+        Math.hypot(
+          dots[1].center.x - dots[0].center.x,
+          dots[1].center.y - dots[0].center.y,
+        ) >
+          dots[0].rx + dots[1].rx + line,
+      );
+    }
+  });
+  assert.equal(sizes.get("single")?.length, 1);
+  assert.equal(sizes.get("pair")?.length, 2);
+  for (const diameter of [...sizes.values()].flat())
+    assert.ok(diameter >= 2 * line && diameter <= 2.5 * line);
+});
+
+test("ionic charges and chemical counts have distinct baselines in conditions", async () => {
+  const { chemicalTextRuns } = await import("../shared/chemical-text.ts");
+  const parts = (text: string) =>
+    chemicalTextRuns(text).map(({ text, script }) => [
+      text,
+      script ?? "baseline",
+    ]);
+  assert.deepEqual(parts("H3O+"), [
+    ["H", "baseline"],
+    ["3", "sub"],
+    ["O", "baseline"],
+    ["+", "super"],
+  ]);
+  assert.deepEqual(parts("H+"), [
+    ["H", "baseline"],
+    ["+", "super"],
+  ]);
+  assert.deepEqual(parts("NH₂-"), [
+    ["NH", "baseline"],
+    ["2", "sub"],
+    ["−", "super"],
+  ]);
+  for (const text of ["A + B", "[3+2]", "label+"]) {
+    assert.ok(chemicalTextRuns(text).every((run) => !run.script));
+  }
+});
+
+test("isotopic prefixes and element ink clear parallel ring strokes", async () => {
+  const { geometryObservation } =
+    await import("../src/ui/library/geometry-observation.ts");
+  const { inkIntersectsBox, pathContours } =
+    await import("../src/ui/library/path-geometry.ts");
+  const c = prepareCompound(toolkit, {
+    id: "cmp_ring",
+    title: "Ring",
+    sources: [],
+    smiles: "[13C]1#CC=CC=C1",
+  });
+  const geometry = await prepareFigure(
+    { [c.id]: c },
+    { ref: c.id },
+    { toolkit, fonts, style },
+  );
+  const { elements } = geometryObservation(geometry);
+  const owner = "compound:" + c.atomIds[0];
+  const glyphs = elements.filter((e) => e.ids.label === owner);
+  const strokes = elements.filter(
+    (e) => e.path && e.ids.atoms?.split(" ").includes(owner),
+  );
+  assert.ok(glyphs.length >= 3 && strokes.length >= 3);
+  for (const stroke of strokes) {
+    for (const glyph of glyphs) {
+      assert.equal(
+        inkIntersectsBox(
+          pathContours(stroke.path!),
+          glyph.bounds,
+          stroke.paint.strokeWidth + 1,
+          false,
+        ),
+        false,
+      );
+    }
+  }
+});
+
 test("radical ions keep the electron beside the charge and use it as the arrow source", async () => {
   const compiled = await compileFigure({
     kind: "scheme",
@@ -1468,6 +1581,8 @@ test("radical ions keep the electron beside the charge and use it as the arrow s
       );
   });
   assert.ok(charge && dot && tail, JSON.stringify({ charge, dot, tail }));
+  const stroke = parseFloat(style.values["--chemical-line"]);
+  assert.ok(dot.width >= 2 * stroke && dot.width <= 2.5 * stroke);
   assert.ok(
     dot.x >= charge.x - 0.1 &&
       dot.x + dot.width <= charge.x + charge.width + 0.1,
@@ -1955,6 +2070,12 @@ test("wrapFigureText prioritizes punctuation and keeps chemical phrases intact",
   assert.ok(narrow.includes("混合试剂（保持缓慢搅拌），"));
   assert.ok(narrow.some((line) => line.includes("C=O π 键")));
   assert.ok(narrow.some((line) => line.includes("25 °C")));
+  const title = wrapFigureText(["观察中间体形成后的变化"], 50, measure, {
+    breakHan: true,
+    balance: true,
+  });
+  assert.ok(title.some((line) => line.includes("中间体")));
+  assert.ok(title.every((line) => measure(line) <= 50));
 });
 
 test("SVG subscript line boxes follow the central baseline", async () => {

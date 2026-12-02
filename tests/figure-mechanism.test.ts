@@ -511,11 +511,22 @@ test("reacting ends face each other across independent panels", async () => {
     geometry.atomPoints[`${arrow.from.at.molecule}:${arrow.from.at.atom}`];
   const acceptorRef = arrow.to.atoms.find((at) => at.molecule === "a")!;
   const acceptor = geometry.atomPoints[`a:${acceptorRef.atom}`];
-  const xs = Object.entries(geometry.atomPoints)
+  const rest = Object.entries(geometry.atomPoints)
     .filter(([key]) => key.startsWith("a:"))
-    .map(([, point]) => point.x);
-  const midpoint = (donor.x + acceptor.x) / 2;
-  assert.ok(midpoint < Math.min(...xs) || midpoint > Math.max(...xs));
+    .map(([, point]) => point);
+  const bondLength = parseFloat(
+    (await loadFigureStyle()).values["--chemical-bond"],
+  );
+  const approach = { x: donor.x - acceptor.x, y: donor.y - acceptor.y };
+  assert.ok(Math.hypot(approach.x, approach.y) <= 2.3 * bondLength);
+  const projection = rest.reduce(
+    (sum, point) =>
+      sum +
+      (point.x - acceptor.x) * approach.x +
+      (point.y - acceptor.y) * approach.y,
+    0,
+  );
+  assert.ok(projection < 0);
 });
 
 test("partial bonds bring two compounds together while using the named layout", async () => {

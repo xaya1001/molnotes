@@ -909,6 +909,7 @@ export async function compileFigure(
         graph,
         before,
         links,
+        scale,
       );
       const ionGroups = counterionGroups(full, new Set());
       const activeAtoms = new Set([...contactAtoms].map((i) => visible[i]));
@@ -1306,7 +1307,7 @@ export async function compileFigure(
         const binding = bindings.get(where + "/" + local);
         if (isChemical(r) && binding?.ref === r.compound.id)
           r.variant ??= binding.variant;
-        positionArrowFragments(r);
+        if (!orientation) positionArrowFragments(r);
       }
       const scene = blank();
       scene.molecules.push(placement(r, local, { x: 0, y: 0 }));
@@ -1479,7 +1480,12 @@ export async function compileFigure(
     role: edge.role,
     title: edge.title === undefined ? undefined : words(edge.title),
     above: lines(edge.above),
-    below: lines(edge.below),
+    below: edge.transfer
+      ? [
+          ...(lines(edge.below) ?? []),
+          `${edge.transfer.from} ⇀ ${edge.transfer.to}`,
+        ]
+      : lines(edge.below),
     tags: edge.tags,
     sources: edge.sources?.map(({ source, locator, note }) => ({
       source: words(source),
@@ -1622,8 +1628,7 @@ export async function compileFigure(
           !state.labels &&
           !state.partialBonds &&
           Object.keys(state.compounds ?? {}).join() === "structure" &&
-          !asStructure(state.compounds!.structure).use &&
-          asStructure(state.compounds!.structure).align !== false,
+          !asStructure(state.compounds!.structure).use,
       ) &&
       Object.values(source.arrows).every(({ kind }) => kind !== "none") &&
       authoredStates.some(([, state]) => state.arrows?.length);
@@ -1658,6 +1663,7 @@ export async function compileFigure(
         },
         variantName,
         style,
+        (key) => positionArrowFragments(oriented.get(key)!),
       ))
         generated.add(cid);
     }

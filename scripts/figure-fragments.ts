@@ -24,7 +24,9 @@ export function placeBondContacts(
   { points: fixed, bonds: fixedBonds }: BondDrawing,
   { points: moving, bonds: movingBonds }: BondDrawing,
   contacts: [Point, Point][],
+  kind: "partial" | "electron",
 ) {
+  const target = kind === "partial" ? 1.35 : 1.85;
   const [p, q] = contacts[0];
   const next = contacts.find(([a, b]) => dist(a, p) > 0 && dist(b, q) > 0);
   const midpoint = (a: Point, b: Point) => mul(add(a, b), 0.5);
@@ -50,66 +52,89 @@ export function placeBondContacts(
       mul(a, offset / norm(a)),
     );
   }
-  const target = 1.35;
   const fixedSegments = bondSegments(fixedBonds, fixed);
-  const rotated = moving.map((point) => turn(point, angle));
-  const rotatedCenter = turn(movingCenter, angle);
-  const candidates = directions.flatMap((direction) =>
-    offsets.flatMap((offset) =>
-      [target, 1.5, 1.65, 1.8].map((gap) => {
-        const targetCenter = add(add(fixedCenter, offset), mul(direction, gap));
-        const at = sub(targetCenter, rotatedCenter);
-        const points = rotated.map((point) => add(at, point));
-        const movingSegments = bondSegments(movingBonds, points);
-        const dashed = contacts.map(([a, b]): [Point, Point] => [
-          a,
-          points[moving.indexOf(b)],
-        ]);
-        const blocked =
-          fixedSegments.some(([a, b]) =>
-            movingSegments.some(([c, d]) => crosses(a, b, c, d)),
-          ) ||
-          dashed.some(([a, b], index) =>
-            [
-              ...fixedSegments,
-              ...movingSegments,
-              ...dashed.slice(index + 1),
-            ].some(([c, d]) => crosses(a, b, c, d)),
-          ) ||
-          crossesAtom(fixedSegments, points) ||
-          crossesAtom(movingSegments, fixed) ||
-          crossesAtom(dashed, [...fixed, ...points]);
-        if (blocked) return { at, score: Infinity };
-        const clearance = Math.min(
-          ...points.flatMap((point) =>
-            fixed.map((anchor) => dist(point, anchor)),
-          ),
-        );
-        const contactError =
-          dashed.reduce((sum, [a, end]) => {
-            const nearby = [
-              ...fixed.filter((point) => point !== a),
-              ...points.filter((point) => point !== end),
-            ];
-            const room = Math.min(
-              ...nearby.map((point) => segmentDistance(point, a, end)),
-            );
-            return (
-              sum +
-              (dist(a, end) - target) ** 2 +
-              6 * Math.max(0, 0.5 - room) ** 2
-            );
-          }, 0) / contacts.length;
-        return {
-          at,
-          score: contactError + 4 * Math.max(0, 0.9 - clearance) ** 2,
-        };
-      }),
-    ),
-  );
+  const sampleApproach = !next && kind === "electron";
+  const rotations = sampleApproach
+    ? Array.from({ length: 12 }, (_, i) => (i * Math.PI) / 6)
+    : [angle];
+  if (sampleApproach)
+    directions = rotations.map((a) => turn({ x: 1, y: 0 }, a));
+  const candidates = rotations.flatMap((angle) => {
+    const rotated = moving.map((point) => turn(point, angle));
+    const rotatedCenter = turn(movingCenter, angle);
+    return directions.flatMap((direction) =>
+      offsets.flatMap((offset) =>
+        [target, target + 0.15, target + 0.3, target + 0.45].map((gap) => {
+          const targetCenter = add(
+            add(fixedCenter, offset),
+            mul(direction, gap),
+          );
+          const at = sub(targetCenter, rotatedCenter);
+          const points = rotated.map((point) => add(at, point));
+          const movingSegments = bondSegments(movingBonds, points);
+          const dashed = contacts.map(([a, b]): [Point, Point] => [
+            a,
+            points[moving.indexOf(b)],
+          ]);
+          const blocked =
+            fixedSegments.some(([a, b]) =>
+              movingSegments.some(([c, d]) => crosses(a, b, c, d)),
+            ) ||
+            dashed.some(([a, b], index) =>
+              [
+                ...fixedSegments,
+                ...movingSegments,
+                ...dashed.slice(index + 1),
+              ].some(([c, d]) => crosses(a, b, c, d)),
+            ) ||
+            crossesAtom(fixedSegments, points) ||
+            crossesAtom(movingSegments, fixed) ||
+            crossesAtom(dashed, [...fixed, ...points]);
+          if (blocked) return { at, angle, score: Infinity };
+          const clearance = Math.min(
+            ...points.flatMap((point) =>
+              fixed.map((anchor) => dist(point, anchor)),
+            ),
+          );
+          const contactError =
+            dashed.reduce((sum, [a, end]) => {
+              const nearby = [
+                ...fixed.filter((point) => point !== a),
+                ...points.filter((point) => point !== end),
+              ];
+              const room = Math.min(
+                ...nearby.map((point) => segmentDistance(point, a, end)),
+              );
+              return (
+                sum +
+                (dist(a, end) - target) ** 2 +
+                6 * Math.max(0, 0.5 - room) ** 2
+              );
+            }, 0) / contacts.length;
+          const facingRoom = Math.min(
+            target + 1,
+            ...points
+              .filter((_, i) => moving[i] !== q)
+              .map((p2) => dist(p, p2)),
+            ...fixed
+              .filter((p2) => p2 !== p)
+              .map((p2) => dist(points[moving.indexOf(q)], p2)),
+          );
+          return {
+            at,
+            angle,
+            score:
+              contactError +
+              4 * Math.max(0, 0.9 - clearance) ** 2 -
+              (sampleApproach ? 0.2 * facingRoom : 0),
+          };
+        }),
+      ),
+    );
+  });
   const best = candidates.reduce((a, b) => (a.score <= b.score ? a : b));
   if (Number.isFinite(best.score))
-    return { at: best.at, rotate: (angle * 180) / Math.PI };
+    return { at: best.at, rotate: (best.angle * 180) / Math.PI };
 }
 
 interface BondDrawing {
@@ -135,6 +160,7 @@ export function placeArrowFragments(
   graph: ChemicalGraph,
   input: Point[],
   links: [number, number][],
+  scale = 1,
 ) {
   const pos = input.map((p) => ({ ...p }));
   const nb = (i: number) =>
@@ -297,7 +323,7 @@ export function placeArrowFragments(
     return angle;
   }
   const placed = new Set([contacts.length ? of[contacts[0][0]] : 0]),
-    gap = 2.3;
+    gap = Math.max(1.35, 1.8 / scale);
   for (let round = 0; round < frags.length; round++)
     for (let n = 0; n < frags.length; n++) {
       if (placed.has(n)) continue;
@@ -448,7 +474,7 @@ export function placeArrowFragments(
     const fixed = frags.flatMap((frag, i) => (placed.has(i) ? frag : [])),
       right = Math.max(...fixed.map((i) => pos[i].x)),
       left = Math.min(...frags[n].map((i) => pos[i].x)),
-      dx = right + gap - left,
+      dx = right + 2.3 - left,
       dy = mean(fixed, pos).y - mean(frags[n], pos).y;
     for (const i of frags[n]) pos[i] = add(pos[i], { x: dx, y: dy });
     placed.add(n);

@@ -7,6 +7,7 @@ import type {
   FigureTextRun,
 } from "../../../shared/chemical-library/geometry.ts";
 import { identityMatrix, transformBox, unionBoxes } from "./geometry-math.ts";
+import { pathBox } from "./path-geometry.ts";
 import { plainPaint } from "./geometry-tree.ts";
 
 export interface FigureFont {
@@ -72,6 +73,11 @@ function glyphOutline(
   return cached;
 }
 
+// The figure fonts lack a single-electron transfer glyph.
+const transferPath =
+  "M0.04 .17 Q.70 1.23 1.47 .27 L1.54 .16 L1.53 .70 L1.34 .48 Q.70 1.04 .12 .12 Z";
+const transferBounds = pathBox(transferPath);
+
 export function shapeFigureText(
   runs: FigureTextRun[],
   resolve: FigureFontResolver,
@@ -91,17 +97,47 @@ export function shapeFigureText(
       : 0;
   for (const run of runs) {
     const line = figureTextMetrics(resolve(run, "A").font, run.size);
-    const chunks: { face: FigureFont; text: string }[] = [];
+    const chunks: { face: FigureFont | null; text: string }[] = [];
     for (const character of run.text) {
+      if (character === "⇀") {
+        chunks.push({ face: null, text: character });
+        continue;
+      }
       const face = resolve(run, character);
       const previous = chunks.at(-1);
-      if (previous?.face.id === face.id) previous.text += character;
+      if (previous?.face?.id === face.id) previous.text += character;
       else chunks.push({ face, text: character });
     }
     for (const { face, text } of chunks) {
+      const y = at.y + central + run.shift;
+      if (!face) {
+        // The half head denotes transfer of one electron between named species.
+        const transform: FigureGlyph["transform"] = [
+          run.size,
+          0,
+          0,
+          -run.size,
+          at.x + cursor,
+          y,
+        ];
+        glyphs.push({
+          font: "chemical-symbols",
+          glyph: 0x21c0,
+          path: transferPath,
+          transform,
+        });
+        inks.push(transformBox(transferBounds, transform));
+        boxes.push({
+          x: at.x + cursor,
+          y: y - line.ascent,
+          width: 1.62 * run.size,
+          height: line.height,
+        });
+        cursor += 1.62 * run.size;
+        continue;
+      }
       const scale = run.size / face.font.unitsPerEm;
       const shaped = face.font.layout(text);
-      const y = at.y + central + run.shift;
       const start = cursor;
       let vertical = 0;
       shaped.glyphs.forEach((glyph, index) => {
