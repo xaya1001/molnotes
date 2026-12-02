@@ -1,7 +1,7 @@
 import type {
   SubstrateScope,
   SynthesisRoute,
-} from "../../../shared/reaction-scheme.ts";
+} from "../../shared/reaction-scheme.ts";
 const alcohol = { name: "苯甲醇", smiles: "OCc1ccccc1", number: "1" };
 const aldehyde = { name: "苯甲醛", smiles: "O=Cc1ccccc1", number: "2" };
 const acid = { name: "苯甲酸", smiles: "O=C(O)c1ccccc1", number: "3" };

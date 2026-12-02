@@ -30,6 +30,10 @@
 | `structure-lab`                            | `set`（`defineStructureSet` 的输入，或 `data` 键；坐标文件放 `static/`），可选 `ids`                                                                                                                                                                                                                                                 | 3D 结构与距离测量（`StructureLab`）                                                                      |
 | `excerpt`                                  | `excerpt`（摘录 id）                                                                                                                                                                                                                                                                                                                 | 原文摘录放在块序列中的指定位置                                                                           |
 | `figure`                                   | `src`、`alt`、`caption`                                                                                                                                                                                                                                                                                                              | 可放大的图（`UiFigure`）                                                                                 |
+| `panels`                                   | `mode`、`items`，可选 `caption`                                                                                                                                                                                                                                                                                                      | 以分栏或逐步方式阅读一组图，数据形状见 `docs/content.md`                                                 |
+| `timeline`                                 | `timeline`（时间线或数据键），可选 `caption`                                                                                                                                                                                                                                                                                         | 按日期和泳道展示事件                                                                                     |
+| `flow`                                     | `flow`（节点、连线或数据键），可选 `caption`                                                                                                                                                                                                                                                                                         | 分支、汇合与流程说明                                                                                     |
+| `problem`                                  | `id`、`lang`、`prompt` 或 `parts`、`answer`，题源与证据见下文                                                                                                                                                                                                                                                                        | 开放题作答、对照与自评                                                                                   |
 | `chart`                                    | `points[]`（或 `data` 键）、`xLabel`、`yLabel`，可选 `xDomain`、`yDomain`（固定坐标范围 `[min, max]`）、`caption`                                                                                                                                                                                                                    | 折线图（`LineChart`）                                                                                    |
 | `choice`、`structure`、`ranking`、`number` | 显式 `id`、`question`、`explanation`，题型字段见 [JSON 与 Markdown 练习](../docs/content.md#markdown-练习章)                                                                                                                                                                                                                         | 作答后揭晓并按题号记录，可写 `reset: true` 允许重新作答                                                  |
 | `matrix`                                   | `matrix`（`defineMatrix` 的输入，或 `data` 键）、`question`（含 `{row}`、`{column}`）、`label`、`caption`、`rowHeader`，可选 `id`、`heading`、`instruction`、`quoteLang`                                                                                                                                                             | 逐格先猜后看证据，全部必答格答完才显示整张矩阵；也是一个预测，记录为 `{ cells }`                         |
@@ -78,9 +82,10 @@
 
 ## 共享界面层
 
-共享界面层位于 `src/ui/`，经 `@ui` 导入。`/showcase/` 按同样方式组织，是各组件的参考用法。
+共享界面层位于 `src/ui/`，经 `@ui` 导入。
+章节块的中性样本位于 `tests/fixtures/content/sites/`。
 
-- `mountApp(root, { base, routes })`：为示例页这类非专题应用创建路径路由并挂载，未知路径显示“页面不存在”。页面滚动在路径变化时回到顶部，只改变 query 时保留位置，带 fragment 时定位到对应元素。
+- `mountApp(root, { base, routes })`：在指定基路径挂载应用并创建路由，未知路径显示“页面不存在”。页面滚动在路径变化时回到顶部，只改变 query 时保留位置，带 fragment 时定位到对应元素。
 - `TopicShell`：接收 `title`、可选 `subtitle`、`description`、`groups`。每组有可选 `id`、`label`、`open`（读者折叠前的默认状态，默认展开）、`items` 与子分组 `groups`；条目为 `{ to, label, number?, read?, bookmarked?, mistakes? }`，`to` 是专题内的路由路径；当前路径或其子路径对应的条目标为当前项。侧栏由笔记本与专题共用的 `SectionSidebar` 提供：可折叠分组、筛选框、键盘移动、桌面收起与手机底部抽屉。外壳另提供手机“目录”按钮和按目录顺序生成的上一节与下一节。`sequence` 可传入另一组条目作为上一节与下一节的阅读顺序，例如按读者选择的学习路径排列；`pager` 设为 `false` 可关闭上一节与下一节。
 - `PageHeading`：接收 `title`、`eyebrow`、`summary`，默认插槽可放专题自己的说明。它设置文档标题；读者在专题内切换页面后，焦点移到新标题并向读屏软件通告。
 - `UiDialog`：`v-model:open` 控制的模态弹窗，接收 `title`，提供关闭按钮、Esc 与点击遮罩关闭，关闭后焦点回到打开它的控件。
@@ -97,10 +102,21 @@
 - 学习记录：`mountTopic` 经 API 建立，公共字段 `recent`（最近章节的 `{ chapter, opened }`，时间戳与笔记一致）、`complete`、`bookmarks`、`notes`、`answers`（按练习题 `id`）、`diagnostic`（起点自测，题目取自 `placement`，没有时取 `quiz`）、`exercises`（结构、图上点选、排序与数值的作答）、`matrices`（矩阵已答格）；专题自有字段通过 `records: { 字段: { empty, parse } }` 注入并自行校验。`records` 对象提供 `records`、`storageError`、`toggle`、`retry`。
 - 目录与路由：第一条是专题首页，其后章节按 `parts` 分组（只有一组时用 `label`）；每章由共享章节页按 `blocks` 渲染，首页展示全部章节与来源说明。
 - `ChapterBody`（`id`：章节体，`ChapterBlocks` 按块目录渲染块序列，再接判断练习、原文区、阅读指引、本章来源与 `ChapterRecords`）、`ChapterBlocks`（`chapter`、`blocks`）、`ChapterExercise`（接收一题，按题型展示作答和揭晓状态）、`QuizQuestion`（`id`，`diagnostic` 写入起点自测；默认插槽放题目涉及的结构或图；题目有 `optionExplanations` 时逐项解释）、`ChapterRecords`、`TopicTerm`（正文中的术语，点开术语卡）、`TopicRefs`（句末来源编号，点开来源卡）；专题首页展示 `sourcesIntro`，章末资料来源按该章 `refs` 展示。
-- `lab` 模型（`src/ui/models/catalog.ts`）：每个模型声明 `inputs`（`id`、`label`、`kind: "number"` 的 `min`/`max`/`step`/`unit`/`default`，可选 `control: "range"` 用滑块，或 `kind: "select"` 的 `options`/`default`）；输入可以是静态数组，也可以是 `inputs(data)`，统一经 `modelInputs(model, data)` 解析并调用模型可选的 `validateData(data)`。纯函数 `run(values, data)` 返回 `{ summary?, readouts?: [{ label, value }], charts?: [{ title?, xLabel, yLabel, points 或 series: [{ name, points, scatter? }], xDomain?, yDomain? }], tables?: [{ caption, columns, rows, note? }], revealed?: 同样四项 }`（`revealed` 只在读者按块的 `reveal` 按钮后显示），不能回答的输入组合抛出面向读者的信息；`tests/ui-lab-models.test.ts` 按每个专题的 `lab` 块（默认值、presets、data）运行对应模型，没被引用的模型按默认值运行一次，模型的数值由对应专题的 `tests/<slug>-models.test.ts` 核对。模型按专题组放在 `src/ui/models/<组>.ts`，在 `catalog.ts` 里登记一行。现有模型：`plate-capacity`（孔板容量）。
+
+### 实验模型
+
+在 `src/ui/models/catalog.ts` 的 `labModels` 中查找模型 ID，包括由各领域模块展开注册的条目。
+把注册键写入块的 `model` 字段，例如 `model: "plate-capacity"`。
+模型通过 `inputs` 声明数值、滑块或选项，通过 `run(values, data)` 生成读数、图和表。
+块可提供 `data`、`defaults`、`presets` 和 `reveal`，可运行的例子见 `tests/fixtures/content/sites/instruments/content.json`。
+新增模型时维护注册表和对应的计算测试。
+
+### 数据表与预测矩阵
+
 - 浏览器测试覆盖作答前的正文、提交后揭晓以及跨页面和浏览器恢复。
 
-数据表与预测矩阵（`src/ui/data/`、`src/ui/matrix/`，同样经 `@ui` 导入）承载两类至少两个专题共有的交互。数据由 `define…` 函数校验后传给组件，坏数据在模块加载时抛错；演示见 `/showcase/data` 与 `/showcase/matrix`。
+数据表与预测矩阵（`src/ui/data/`、`src/ui/matrix/`，同样经 `@ui` 导入）承载两类至少两个专题共有的交互。数据由 `define…` 函数校验后传给组件，坏数据在模块加载时抛错。
+完整的表格与矩阵样本见 `tests/fixtures/content/sites/instruments/content.json` 的「测量与预测」。
 
 - `defineDataTable(input)` 与 `DataScatterExplorer`：来源印出的数值表，可排序、按组筛选、任选两列画散点，点一行用 `MoleculeView` 显示结构。`input` 有 `columns`（`key`、`label`、`unit` 显示单位、`sourceUnit` 来源单位、`shift` 小数点移位数、`scale` 为 `log` 或 `linear`、线性轴可给 `domain`）、可选的 `groups`（`label` 与 `items: [{ id, label, where? }]`，此时每行必须有 `group`）、可选的 `alternates`（见下）和 `rows`（`id`、第一列文字 `label`、详情与散点里的全名 `name`、`smiles?`、`group?`、`notes?`、`values: { 列key: { raw, sd?, alternate? } }`）。组件的 props：`table`、`title`、`label`（区域名）、`noun`（行的称呼，默认“行”）、`idLabel`（第一列表头）、`missing`（缺测格的文字，默认“未测”）、`defaultX` / `defaultY`；插槽 `default`（表上说明）、`after-plot`（属性 `x`、`y`、`use`，放专题自己的读数，例如相关系数）、`detail-caption`（属性 `row`）、`footer`。
   - 数值约定：`raw` 是来源印出的文字，解析为 `{ raw, op, value }`，`op` 为 `=`、`>` 或 `<`。界限值按界限处理：表里带符号显示，散点画空心三角（`>` 朝上、`<` 朝下）画在界线上，排序时排在同值的确切值之后（`<` 之前），统计只取 `op` 为 `=` 的值。缺测的格子没有这个 key，表里显示 `missing`，不进散点，更不补成 0；对数轴不画 0 与负值，线性轴可以画负值。`shift` 把来源单位换成显示单位，移动的是文字里的小数点，不做乘法。
@@ -108,7 +124,7 @@
   - 留在专题内：相关系数、倍数、哪些行“写法一致”这类统计与结论，用 `after-plot` 插槽接入；列的含义、单位换算以外的领域规则也由专题的 `columns` 与文案决定。
 - `defineMatrix(input)` 与 `PredictionMatrix`：行是实验或化合物，列是候选，每格一个结论，带体系、图号表号与页码、原文引文。`input` 有 `rows`（`id`、`label`、`smiles?`）、`columns`（`id`、`label`、`full?`）、`outcomes`（`id`、`label`、`tone`、`choiceLabel?`、`summary?`；`tone` 取 `success`、`accent`、`danger`、`evidence`、`untested`，决定格子的底色）、`choices`（读者可选的 outcome `id`，按单选项顺序）、`required`（必答格 `行:列`）和 `cells`（`row`、`column`、`outcome`、`scope?`、`system?`、`evidence: [{ source, locator, quote? }]`、`caveat?`、`gap?`）。校验：每个行列交点恰好一格；`untested` 的格子必须写 `gap`，已测的格子至少一条 `evidence`；必答格的结论必须在 `choices` 里，而 `choices` 没有 `untested` 的选项（如“原文没测”）时，未测格子不能出题。未测永远显示为未测，不会被当成“否”。
   - props：`model`、`answers`（格子 id 到所选 `choices` 下标）、`question`（含 `{row}`、`{column}` 的题面模板）、`label`（矩阵的区域名）、`caption`、`rowHeader`，可选 `heading`、`instruction`、`quoteLang` 和 `part`（`questions`、`matrix` 或默认的 `both`）。必答格逐格先选后提交，提交后只展开该格的证据；全部答完才显示完整矩阵，每格可点开看体系、出处和引文，答过的必答格标“你猜对 / 你猜错”。事件 `@answer(id, 下标)` 与 `@reset(id)`；来源编号的显示由页面决定，插槽 `source`（属性 `id`）里放 `TopicRefs` 或别的内容，默认显示 `[id]`。
-  - 组件不读写浏览器存储：`answers` 来自专题记录，事件写回记录。`matrixAnswersField(model, label?)` 返回 `mountTopic` 的 `records` 字段（存下标，非法的格子或下标整体拒绝），页面把 `records.<字段>` 传给 `answers`。章内要在提交前后插入自己的段落时用 `part`：`questions` 放在预测区，`matrix` 放在揭晓区，矩阵自身也只在答完后出现。
+  - 组件不读写浏览器存储：`answers` 来自专题记录，事件写回记录。中性专题中的 `matrix` 块由专题运行时保存作答。
 
 数据表的最小用法：
 
@@ -163,71 +179,14 @@ const table = defineDataTable({
 </template>
 ```
 
-预测矩阵的最小用法（`src/matrix.ts` 导出 `model`，`records.ts` 用 `matrixAnswersField(model)` 注册 `matrix` 字段）：
-
-```ts
-import { defineMatrix } from "@ui";
-
-export const model = defineMatrix({
-  rows: [{ id: "a", label: "样品 A" }],
-  columns: [
-    { id: "x", label: "试剂 X" },
-    { id: "y", label: "试剂 Y" },
-  ],
-  outcomes: [
-    { id: "yes", label: "有", tone: "success" },
-    { id: "no", label: "无", tone: "accent" },
-    {
-      id: "untested",
-      label: "未测",
-      choiceLabel: "原文没测",
-      tone: "untested",
-    },
-  ],
-  choices: ["yes", "no", "untested"],
-  required: ["a:x"],
-  cells: [
-    {
-      row: "a",
-      column: "x",
-      outcome: "yes",
-      system: "体系",
-      evidence: [{ source: 1, locator: "Fig. 1，第 2 页", quote: "原文" }],
-    },
-    {
-      row: "a",
-      column: "y",
-      outcome: "untested",
-      gap: "原文没有测这一格",
-      evidence: [],
-    },
-  ],
-});
-```
-
-```vue
-<script setup lang="ts">
-import { PredictionMatrix } from "@ui";
-import { model } from "../matrix";
-import { records } from "../records";
-</script>
-<template>
-  <PredictionMatrix
-    :model="model"
-    :answers="records.matrix"
-    question="{row} 与 {column} 有反应吗？"
-    label="矩阵"
-    caption="行是样品，列是试剂"
-    row-header="样品"
-    @answer="(id, pick) => (records.matrix[id] = pick)"
-    @reset="(id) => delete records.matrix[id]"
-  />
-</template>
-```
+在章节中使用 `matrix` 块，逐格给出观察结果、证据或未测原因。
+专题运行时根据块 ID 保存作答记录，多个矩阵可各自恢复。
+完整数据和必答格的写法见 `tests/fixtures/content/sites/instruments/content.json`。
 
 何时用共享件：数据是“行 × 若干数值列”并需要排序、筛选或两列对照，用 `DataScatterExplorer`；逐格带出处的“行 × 候选”结论表，并要读者先猜后揭晓，用 `PredictionMatrix`。留在专题内：数据不是数值（定性评级、整张表出自同一页而没有逐格引文）、需要共享件没有的控件（路线并排比较、相关系数）、或只有一个专题会用。先用共享件覆盖能覆盖的部分，其余通过插槽接入，不复制组件源码。
 
-结构量距（`src/ui/structure/`，经 `@ui` 导入）承载“在真实坐标的子集上旋转、缩放、点两个原子量距离或点预设的接触”。数据同样由 `define…` 函数校验，坏数据在模块加载时抛错；演示见 `/showcase/structure`。
+结构量距（`src/ui/structure/`，经 `@ui` 导入）承载“在真实坐标的子集上旋转、缩放、点两个原子量距离或点预设的接触”。数据同样由 `define…` 函数校验，坏数据在模块加载时抛错。
+中性坐标、显示图层和预设距离见 `tests/fixtures/content/sites/instruments/content.json`。
 
 - `defineStructureSet({ fetchedOn, entries })` 与 `StructureLab`：`fetchedOn` 是坐标取自 RCSB 的 ISO 日期。每个条目有 `id`、`label`（多个条目时的页签文字）、`url`（同域路径，坐标文件由内容命令发布，拒绝外链）；`source`（`pdb` 四位 PDB 号、`title`、可选 `resolution`、`method` 默认“X 射线”、`note` 写论文与专题来源编号）；`subset`（`residues` 为保留的链及首末残基号，`hetero` 为保留的非聚合物 `{ chain, resn, resi, name? }`）；可选 `ligand`（`{ chain, resn, resi, name }`，须在 `hetero` 里，视图以它为中心打开）；`layers`；可选 `labels`；`presets`。条目可带专题自有字段，类型保留。
   - `layers`：绘制规则，按顺序叠加。`select` 为 `{ chain?, resi?, elem? }`，`resi` 是残基号或 `"536-547"` 这样的区间且需要 `chain`；`style` 为 `cartoon`、`stick`、`sphere`；`color` 为 `grey`、`blue`、`cyan`、`green`、`orange`、`magenta`、`yellow`；可选 `radius`、`opacity`；有 `label` 的图层进图例（“灰：…；球：…”）。
@@ -239,34 +198,36 @@ import { records } from "../records";
 - 取子集的脚本留在专题：把 `toolbox/structure/extract-subset.ts` 复制到内容工作目录的 `sites/<slug>/tools/` 改写，脚本头记录来源 PDB 号、链、残基、取数日期和完整文件的 SHA-256，输出文件头写 REMARK。坐标文件放在内容目录的 `static/`，随内容快照发布。
 - 只在单个条目内量距。几个结构之间的位移（例如各结构里同一段螺旋的参照原子）要先叠合：专题脚本叠合并把变换后的坐标写进各自的子集（文件头 REMARK 注明），位移用 `pdb.ts` 的函数在专题模型里算，数值在发布前核对。
 
-专题通过 `structure-lab` 块引用 `content.json` 的结构集合，每个条目在 `url` 中指定已发布资源的路径：
+专题通过 `structure-lab` 块读取 `content.json` 的结构集合，每个条目的 `url` 指向已发布的坐标文件。
 
 ```json
 {
   "type": "structure-lab",
   "set": "structures",
-  "ids": ["181L"]
+  "ids": ["demo"]
 }
 ```
 
-结构集合放在 `data.structures`，字段遵循上面的 `defineStructureSet` 契约。共享组件实现与样式用法参考 `src/showcase/`。正文、提示、图表与实验由块目录组合。
+这个写法从 `data.structures` 读取集合，也可以直接在 `set` 中写入同样的对象。
+中性专题使用内联集合，坐标文件在 `tests/fixtures/content/sites/instruments/static/sample.pdb`。
+正文、提示、图表与实验由块目录组合。
 
 科学计算、单位和输入边界由 `src/ui/models/` 的共享模型与内联样本单测负责；专题提供模型参数、数据和证据解释。新增交互先确认两个真实用例，再扩共享块目录。API 记录校验与写入失败反馈由 `createTopicRecords` 统一处理。
 
 ## 制作工具
 
-| 任务               | 使用入口                                                                                                    | 页面产物                     |
-| ------------------ | ----------------------------------------------------------------------------------------------------------- | ---------------------------- |
-| 创建独立专题       | `npm run site:new -- <slug> "<title>" "<description>" <group>`                                              | 内容工作目录中的专题单元     |
-| 图片查看           | `UiFigure`                                                                                                  | 带图注的可放大本地素材       |
-| 组合图示           | `src/ui/PanelsFigure.vue`、`FlowFigure` 与 `StepDescriptions`                                               | 静态分格与图内编号说明       |
-| 定量曲线           | `LineChart`                                                                                                 | 页面公式生成的数据与可读图表 |
-| 数学与化学式       | `Formula`，按需启用 mhchem                                                                                  | 公式及文字解释               |
-| 二维分子结构       | [二维结构 recipe](recipes/molecule-2d.md) 与 `toolbox/molecule-2d/render.py`                                | 来源可核对的 SVG             |
-| 蛋白或配体三维结构 | [三维结构 recipe](recipes/protein-3d.md)，`StructureLab`（量距）与 `src/showcase/ProteinViewer.vue`（旋转） | 按需加载的结构查看器         |
-| 资料书架查询       | `python3 -I scripts/material.py`                                                                            | 原文页图、章节文字与引用渲染 |
-| 文字自检           | `node scripts/prose-check.ts [slug]` / `notes/<目录>[/<篇名>.md]`                                           | 长句与伪公式建议清单         |
-| 固定讲解视频       | [视频 recipe](recipes/explainer-video.md) 与 `npm run video:render`                                         | 嵌入章节的视频               |
+| 任务               | 使用入口                                                                     | 页面产物                     |
+| ------------------ | ---------------------------------------------------------------------------- | ---------------------------- |
+| 创建独立专题       | `npm run site:new -- <slug> "<title>" "<description>" <group>`               | 内容工作目录中的专题单元     |
+| 图片查看           | `UiFigure`                                                                   | 带图注的可放大本地素材       |
+| 组合图示           | `src/ui/PanelsFigure.vue`、`FlowFigure` 与 `StepDescriptions`                | 静态分格与图内编号说明       |
+| 定量曲线           | `LineChart`                                                                  | 页面公式生成的数据与可读图表 |
+| 数学与化学式       | `Formula`，按需启用 mhchem                                                   | 公式及文字解释               |
+| 二维分子结构       | [二维结构 recipe](recipes/molecule-2d.md) 与 `toolbox/molecule-2d/render.py` | 来源可核对的 SVG             |
+| 蛋白或配体三维结构 | [三维结构 recipe](recipes/protein-3d.md)，`StructureLab`（量距）、旋转与缩放 | 按需加载的结构查看器         |
+| 资料书架查询       | `python3 -I scripts/material.py`                                             | 原文页图、章节文字与引用渲染 |
+| 文字自检           | `node scripts/prose-check.ts [slug]` / `notes/<目录>[/<篇名>.md]`            | 长句与伪公式建议清单         |
+| 固定讲解视频       | [视频 recipe](recipes/explainer-video.md) 与 `npm run video:render`          | 嵌入章节的视频               |
 
 每个正式页面在内容工作目录的 `sites/<slug>/` 内保存其用户路径、内容依据、所用素材与数据、图示假设和验收方法。文字与图示表达同一来源。组合图示先确定各图含义与阅读顺序；参数模拟先确定计算函数和单位，再绘图。
 

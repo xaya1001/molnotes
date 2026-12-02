@@ -3,12 +3,12 @@ test.setTimeout(90_000);
 test("molecule selection supports mouse and keyboard; result is absent until submission", async ({
   page,
 }) => {
-  await page.goto("/showcase/molecule");
-  const exercise = page.getByRole("region", { name: "练习" }).first();
+  await page.goto("/sites/instruments/structures");
+  const exercise = page.getByTestId("exercise-pick-atom");
   const atom = exercise.getByRole("button", { name: "原子 2", exact: true });
   await expect(atom).toBeVisible({ timeout: 45_000 });
-  await expect(exercise.getByRole("status")).toHaveCount(0);
-  await expect(exercise.locator("#demo-evidence")).toHaveCount(0);
+  await expect(page.getByRole("region", { name: "练习结果" })).toHaveCount(0);
+  await expect(exercise.getByText("末端是氧。")).toHaveCount(0);
   await atom.click();
   await expect(atom).toHaveAttribute("aria-pressed", "true");
   await atom.focus();
@@ -16,20 +16,22 @@ test("molecule selection supports mouse and keyboard; result is absent until sub
   await expect(atom).toHaveAttribute("aria-pressed", "false");
   await page.keyboard.press("Enter");
   await exercise.getByRole("button", { name: "提交" }).click();
-  await expect(exercise.getByRole("status")).toBeVisible();
-  await expect(atom).toHaveAttribute("aria-pressed", "true");
-  await expect(atom).toHaveClass(/highlighted/);
-  await expect(exercise.locator("#demo-evidence")).toBeVisible();
-  const cut = page.getByRole("region", { name: "练习" }).nth(1);
+  await expect(exercise).toHaveAttribute("aria-label", "练习结果");
+  await expect(
+    exercise.locator('.atom-target[aria-label="原子 2"]'),
+  ).toHaveClass(/highlighted/);
+  await expect(exercise.getByText("末端是氧。")).toBeVisible();
+  const cut = page.getByTestId("exercise-pick-bond");
   const bond = cut.getByRole("button", {
     name: "键 1（原子 1–2）",
     exact: true,
   });
   await bond.click();
   await cut.getByRole("button", { name: "提交" }).click();
-  await expect(cut.getByRole("status")).toBeVisible();
-  await expect(bond).toHaveAttribute("aria-pressed", "true");
-  await expect(bond).toHaveClass(/highlighted/);
+  await expect(cut).toHaveAttribute("aria-label", "练习结果");
+  await expect(
+    cut.locator('.bond-target[aria-label="键 1（原子 1–2）"]'),
+  ).toHaveClass(/highlighted/);
   const variants = page.getByRole("region", { name: "改一个基团" });
   await expect(variants).toContainText("78.11");
   await variants.getByRole("combobox").selectOption("1");
@@ -37,8 +39,11 @@ test("molecule selection supports mouse and keyboard; result is absent until sub
   await expect(variants).toContainText("20.23");
 });
 test("structures label specified stereocentres", async ({ page }) => {
-  await page.goto("/showcase/molecule");
-  const lactic = page.getByRole("img", { name: "L-乳酸二维结构", exact: true });
+  await page.goto("/sites/instruments/structures");
+  const lactic = page.getByRole("img", {
+    name: "手性样品二维结构",
+    exact: true,
+  });
   await expect(lactic.locator(".CIP_Code").first()).toBeAttached({
     timeout: 45_000,
   });
@@ -50,8 +55,8 @@ test("WASM failure leaves the SMILES and an actionable error", async ({
     (url) => url.pathname.endsWith(".wasm") && !url.searchParams.has("import"),
     (route) => route.abort(),
   );
-  await page.goto("/showcase/molecule");
-  const exercise = page.getByRole("region", { name: "练习" }).first();
+  await page.goto("/sites/instruments/structures");
+  const exercise = page.getByTestId("exercise-pick-atom");
   await expect(exercise.getByRole("alert")).toBeVisible({ timeout: 45_000 });
   await expect(exercise.getByRole("alert")).toContainText("CCO");
   await expect(
@@ -83,7 +88,7 @@ test("journal structures keep monochrome labels, equal screen bonds and only dec
     [390, 844],
   ]) {
     await page.setViewportSize({ width, height });
-    await page.goto("/showcase/molecule");
+    await page.goto("/sites/instruments/structures");
     const full = page.getByRole("img", {
       name: "完整样品二维结构",
       exact: true,
@@ -162,9 +167,7 @@ test("journal structures keep monochrome labels, equal screen bonds and only dec
           q = new DOMPoint(b.x, b.y).matrixTransform(matrix);
         return Math.hypot(p.x - q.x, p.y - q.y);
       });
-    const small = page
-      .getByRole("group", { name: "乙醇二维结构", exact: true })
-      .locator("path.bond-0");
+    const small = page.getByTestId("exercise-pick-atom").locator("path.bond-0");
     const large = full.locator("path.bond-5");
     expect(await bondLength(small)).toBeCloseTo(await bondLength(large), 0);
     expect(await bondLength(large)).toBeCloseTo(28, 0);

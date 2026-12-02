@@ -1,6 +1,6 @@
 import { panelGraph } from "./helpers/figure-graph.ts";
 import { serveFigureViews } from "./helpers/figure-views.ts";
-import { expect, test } from "./helpers/test.ts";
+import { expect, test } from "./helpers/preview.ts";
 import { createHash } from "node:crypto";
 import { moleculeToolkit } from "../shared/molecule-toolkit.ts";
 import { prepareCompound } from "../shared/chemical-library/chemistry.ts";
@@ -13,6 +13,7 @@ test.setTimeout(60_000);
 for (const width of [1366, 390]) {
   test(`content preview checks library overviews and grouped figures at ${width}px`, async ({
     page,
+    previewURL,
   }) => {
     const sources = [
       {
@@ -139,7 +140,7 @@ for (const width of [1366, 390]) {
     await page.route(`**/library/assets/${asset}`, (route) =>
       route.fulfill({ body: image, contentType: "image/svg+xml" }),
     );
-    await page.route("**/showcase/preview", async (route) => {
+    await page.route("**/preview/", async (route) => {
       const response = await route.fetch();
       const html = await response.text();
       expect(html).toContain("</head>");
@@ -165,7 +166,7 @@ for (const width of [1366, 390]) {
       },
       { figures, library: snapshot },
     );
-    await page.goto("/showcase/preview");
+    await page.goto(previewURL);
     await page.waitForFunction(() => window.__previewResult);
     await expect(page.locator("[data-preview]")).toHaveCount(6);
     await expect(page.locator(".library-canvas svg")).toHaveCount(4);

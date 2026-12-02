@@ -313,8 +313,8 @@ export function createWebServer({
             return;
           }
           file = resolve(dist, "topic/index.html");
-        } else if (/^\/(notes|showcase)(?:\/|$)/.test(path))
-          file = resolve(dist, path.split("/")[1], "index.html");
+        } else if (/^\/notes(?:\/|$)/.test(path))
+          file = resolve(dist, "notes/index.html");
         else file = resolve(file, "index.html");
       }
       let pending = files.get(file);

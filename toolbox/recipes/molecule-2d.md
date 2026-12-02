@@ -23,7 +23,7 @@
 ## 反应与机理
 
 - `ReactionStep` renders one complete journal-style step. Its compounds require `{ name, smiles, number }`; `reagents` and `conditions` are arrays of source-ordered lines, with optional `yield` last below the arrow. Numbering belongs to content.
-- `SubstrateScope` takes a generic step, R columns, source reading columns and numbered rows with verified products. Publication checks each product against the template after R substitution. See [the content contract](../../docs/content.md#substrate-scope) and the neutral showcase for the full data shape.
+- `SubstrateScope` takes a generic step, R columns, source reading columns and numbered rows with verified products. Publication checks each product against the template after R substitution. See [the content contract](../../docs/content.md#substrate-scope) and `tests/fixtures/content/sites/minimal/content.json` for the full data shape.
 
 ## 先预测再揭晓
 
@@ -39,7 +39,8 @@
 
 运行时精确锁定 `@rdkit/rdkit@2026.3.6`（BSD-3-Clause）。挂载分子或性质组件后，才动态导入加载器并请求同域 JS/WASM 资源；不使用 CDN。计算后立即释放 RDKit 分子句柄。加载或解析失败保留 SMILES 和原因，结构组件提供重试。普通 SMILES 不能表达阻转异构体的轴构型，这类分子须保留原图与说明。
 
-不需要运行时交互的固定插图可使用 `toolbox/molecule-2d/render.py`：按其 `requirements.txt` 安装 Python RDKit，传 `--smiles` 与 `--output` 生成 SVG。实时高亮、原子选择和性质计算使用上述组件。完整 API 演示见 `/showcase/molecule`。
+不需要运行时交互的固定插图可使用 `toolbox/molecule-2d/render.py`：按其 `requirements.txt` 安装 Python RDKit，传 `--smiles` 与 `--output` 生成 SVG。实时高亮、原子选择和性质计算使用上述组件。
+结构选择与分子绘制的中性样本见 `tests/fixtures/content/sites/instruments/content.json`。
 
 参考：[RDKit.js](https://rdkitjs.com/)、[RDKit 二维绘图](https://www.rdkit.org/docs/GettingStartedInPython.html)。
 

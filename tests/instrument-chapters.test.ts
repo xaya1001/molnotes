@@ -20,21 +20,17 @@ const fixture: typeof FixtureFixture = JSON.parse(
 
 test("focused browser chapters preserve the composed sample, records and publication references", () => {
   const before = structuredClone(fixture);
-  const content = withInstrumentChapters(fixture);
-  validateTopicContent(content);
+  const published = validateTopicContent(before);
+  const content = validateTopicContent(withInstrumentChapters(fixture));
   assert.deepEqual(fixture, before);
   assert.deepEqual(content.chapters[0], before.chapters[0]);
   assert.deepEqual(content.data, before.data);
   assert.deepEqual(
     content.chapters.flatMap((chapter) =>
-      chapterExercises(
-        chapter as import("../src/ui/topic/content.ts").TopicChapter,
-      ).map(({ id }) => id),
+      chapterExercises(chapter).map(({ id }) => id),
     ),
-    before.chapters.flatMap((chapter) =>
-      chapterExercises(
-        chapter as import("../src/ui/topic/content.ts").TopicChapter,
-      ).map(({ id }) => id),
+    published.chapters.flatMap((chapter) =>
+      chapterExercises(chapter).map(({ id }) => id),
     ),
   );
   const focused = content.chapters.slice(before.chapters.length);
@@ -55,8 +51,9 @@ test("focused browser chapters preserve the composed sample, records and publica
           .map((block) => block.model),
       )
       .sort(),
-    before.chapters[0].blocks
-      .filter((block) => block.type === "lab" && block.data)
+    published.chapters[0].blocks
+      .filter((block) => block.type === "lab")
+      .filter((block) => block.data)
       .map((block) => block.model)
       .sort(),
   );

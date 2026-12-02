@@ -12,11 +12,7 @@ export function mountPage(root: Component) {
   createApp(root).mount("#app");
 }
 
-/**
- * Mounts a routed application whose pages live under `base` (for example
- * `/showcase/`). The web server answers every extension-less path below
- * `base` with the application's index.html. Topics use `mountTopic`.
- */
+/** Mounts the router for an application served from its own base path. */
 export function mountApp(
   root: Component,
   { base, routes }: { base: string; routes: RouteRecordRaw[] },

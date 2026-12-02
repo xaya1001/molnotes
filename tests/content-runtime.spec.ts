@@ -55,9 +55,30 @@ test("shared data, matrix, spectrum, tabs and structure blocks render database c
     page.getByRole("region", { name: "三维结构", exact: true }),
   ).toContainText("合成测试坐标");
   await page.getByRole("button", { name: "加载三维结构", exact: true }).click();
+  const structure = page.getByRole("region", { name: "三维结构", exact: true });
+  const canvas = structure.locator("canvas");
+  await expect(canvas).toBeVisible();
+  await expect(structure.getByLabel(/标出/)).toBeChecked();
+  await structure.getByRole("button", { name: /3\.00 Å.*两个残基/ }).click();
   await expect(
-    page.locator('[aria-label="1ABC 三维结构，可拖动旋转"] canvas'),
-  ).toBeVisible();
+    structure.getByRole("list", { name: "已量的距离" }),
+  ).toContainText("3.00 Å");
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect
+    .poll(() =>
+      canvas.evaluate((element) => {
+        const frame = element.parentElement!.getBoundingClientRect();
+        const image = element.getBoundingClientRect();
+        return (
+          image.left >= frame.left - 1 &&
+          image.right <= frame.right + 1 &&
+          image.top >= frame.top - 1 &&
+          image.bottom <= frame.bottom + 1 &&
+          frame.right <= innerWidth
+        );
+      }),
+    )
+    .toBe(true);
   const pk = page.getByRole("region", { name: "预设消除模型", exact: true });
   const atp = page.getByRole("region", { name: "竞争参数", exact: true });
   await pk.getByRole("combobox").first().selectOption("2");
@@ -71,13 +92,22 @@ test("shared data, matrix, spectrum, tabs and structure blocks render database c
   expect(ids.filter((id, index) => ids.indexOf(id) !== index)).toEqual([]);
   expect(errors).toEqual([]);
 });
-test("unknown topic and missing resource are distinct errors", async ({
+test("missing resources return 404 and unknown chapters lead back to the topic", async ({
   request,
+  page,
 }) => {
   expect((await request.get("/sites/no-such-topic/")).status()).toBe(404);
   expect((await request.get("/sites/sample/static/missing.svg")).status()).toBe(
     404,
   );
+  await page.goto("/sites/instruments/no-such-chapter");
+  await expect(
+    page.getByRole("heading", { level: 1, name: "页面不存在" }),
+  ).toBeVisible();
+  await page.getByRole("link", { name: "回到本专题首页" }).click();
+  await expect(
+    page.getByRole("heading", { level: 1, name: "观察工具" }),
+  ).toBeVisible();
 });
 
 test("tabs select an explicit default without changing item order", async ({

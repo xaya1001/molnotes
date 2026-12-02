@@ -8,23 +8,29 @@ test("topic sections stay visible across navigation and reload", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1366, height: 900 });
-  await page.goto("/showcase/elements");
+  await page.goto("/sites/instruments/structures");
   const sections = toc(page).locator(".sidebar-group");
   await expect(sections.getByRole("heading")).toHaveCount(2);
-  await expect(toc(page).getByRole("link")).toHaveCount(11);
+  await expect(toc(page).getByRole("link")).toHaveCount(15);
   await expect(toc(page).getByRole("button")).toHaveCount(0);
-  await toc(page).locator('a[href="/showcase/steps"]').click();
-  await expect(current(page)).toHaveAttribute("href", "/showcase/steps");
+  await toc(page).locator('a[href="/sites/instruments/diagrams"]').click();
+  await expect(current(page)).toHaveAttribute(
+    "href",
+    "/sites/instruments/diagrams",
+  );
   await page.reload();
-  await expect(toc(page).getByRole("link")).toHaveCount(11);
+  await expect(toc(page).getByRole("link")).toHaveCount(15);
 });
 
 test("the current entry is scrolled into view, and the sidebar folds into a rail that is remembered", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1280, height: 420 });
-  await page.goto("/showcase/video");
-  await expect(current(page)).toHaveAttribute("href", "/showcase/video");
+  await page.goto("/sites/instruments/hammett");
+  await expect(current(page)).toHaveAttribute(
+    "href",
+    "/sites/instruments/hammett",
+  );
   await expect(current(page)).toBeInViewport({ ratio: 1 });
 
   const main = page.locator("#topic-main");
@@ -45,16 +51,16 @@ test("the filter narrows entries as the reader types, Escape clears it, and arro
   page,
 }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
-  await page.goto("/showcase/elements");
+  await page.goto("/sites/instruments/structures");
   const filter = page.getByRole("searchbox", { name: "筛选章节" });
   const links = toc(page).getByRole("link");
-  await expect(links).toHaveCount(11);
-  await filter.fill("曲线");
+  await expect(links).toHaveCount(15);
+  await filter.fill("correlation");
   await expect(links).toHaveCount(1);
-  await expect(links).toHaveAttribute("href", "/showcase/curves");
+  await expect(links).toHaveAttribute("href", "/sites/instruments/correlation");
   await filter.press("Escape");
   await expect(filter).toHaveValue("");
-  await expect(links).toHaveCount(11);
+  await expect(links).toHaveCount(15);
 
   await filter.press("ArrowDown");
   await expect(links.first()).toBeFocused();
@@ -62,18 +68,18 @@ test("the filter narrows entries as the reader types, Escape clears it, and arro
   await expect(links.nth(1)).toBeFocused();
   await page.keyboard.press("ArrowUp");
   await page.keyboard.press("Enter");
-  await expect(page).toHaveURL(/\/showcase\/$/);
+  await expect(page).toHaveURL(/\/sites\/instruments\/$/);
 
-  await filter.fill("蛋白");
+  await filter.fill("图示布局");
   await filter.press("Enter");
-  await expect(page).toHaveURL(/\/showcase\/protein$/);
+  await expect(page).toHaveURL(/\/sites\/instruments\/diagrams$/);
 });
 
 test("on a phone the 目录 button opens a bottom sheet at the current entry that closes on choice, outside tap, swipe and Escape", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 390, height: 520 });
-  await page.goto("/showcase/video");
+  await page.goto("/sites/instruments/hammett");
   await expect(toc(page)).toBeHidden();
   const button = page.getByRole("button", { name: "目录", exact: true });
   const sheet = page.getByRole("dialog", { name: "专题目录" });
@@ -107,10 +113,10 @@ test("on a phone the 目录 button opens a bottom sheet at the current entry tha
   await expect(sheet).toBeHidden();
 
   await button.click();
-  await sheet.getByRole("link", { name: /概览/ }).click();
+  await sheet.getByRole("link", { name: /专题首页/ }).click();
   await expect(sheet).toBeHidden();
   await expect(
-    page.getByRole("heading", { level: 1, name: "工具箱示例" }),
+    page.getByRole("heading", { level: 1, name: "观察工具" }),
   ).toBeFocused();
 });
 

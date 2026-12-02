@@ -15,7 +15,7 @@
     "build": "vite build",
     "preview": "vite preview",
     "test:e2e": "playwright test",
-    "video:render": "remotion render toolbox/video/entry.ts ProximityDemo public/showcase/explainer.mp4 --codec h264 --concurrency 2",
+    "video:render": "remotion render toolbox/video/entry.ts ProximityDemo out/explainer.mp4 --codec h264 --concurrency 2",
     "format:check": "prettier --check . --cache --cache-strategy content",
     "format:staged": "lint-staged",
     "hooks:install": "bash scripts/install-git-hooks.sh",

@@ -142,7 +142,6 @@ const recorded =
       <span>错题 {{ review.mistakes }} · 书签 {{ review.bookmarks }}</span>
     </a>
     <footer class="home-footer">
-      <a href="/showcase/">工具箱示例</a>
       <a href="/system/">系统信息</a>
     </footer>
   </main>

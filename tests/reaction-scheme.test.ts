@@ -15,7 +15,7 @@ import {
   validateSubstrateScope,
   validateReactionStep,
 } from "../shared/reaction-scheme.ts";
-import { schemeRoutes, scopeExample } from "../src/showcase/data/reactions.ts";
+import { schemeRoutes, scopeExample } from "./fixtures/reaction-schemes.ts";
 import { validateTopicContent } from "../shared/topic-content.ts";
 const toolkit = await moleculeToolkit();
 test("schemes require content numbers and explicit reagent and condition lines", () => {

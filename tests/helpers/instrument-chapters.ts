@@ -1,5 +1,5 @@
 import type Fixture from "../fixtures/content/sites/instruments/content.json";
-type Block = (typeof Fixture)["chapters"][number]["blocks"][number];
+type Block = { type: string; model?: string; label?: string };
 // Keep the published sample and its record IDs intact. Only browser setup adds
 // focused chapters so each interaction test mounts the blocks it exercises.
 export function withInstrumentChapters(content: typeof Fixture) {
@@ -38,7 +38,7 @@ export function withInstrumentChapters(content: typeof Fixture) {
     ...original,
     id,
     title: id,
-    number: index + 2,
+    number: content.chapters.length + index + 1,
     blocks: original.blocks.filter(includes),
   }));
   return {

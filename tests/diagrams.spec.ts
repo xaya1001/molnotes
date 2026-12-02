@@ -1,10 +1,10 @@
-import { expect, test } from "./helpers/test.ts";
+import { expect, test } from "./helpers/preview.ts";
 
 test("a timeline places dates in proportion and labels apart; narrow screens read it as a list", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1366, height: 900 });
-  await page.goto("/showcase/diagrams");
+  await page.goto("/sites/instruments/diagrams");
   const lanes = page.locator("figure.timeline").first();
   await expect(lanes.locator("svg circle").first()).toBeAttached();
   const ticks = await lanes
@@ -41,7 +41,7 @@ test("a timeline places dates in proportion and labels apart; narrow screens rea
   await expect(lanes.locator("svg")).toHaveCount(0);
 });
 
-// The showcase's joining flow: three sources join, a side exit, a question that splits.
+// A joining flow: three sources join, a side exit, a question that splits.
 const branching = {
   nodes: [
     { id: "start", text: "样品", kind: "end" },
@@ -70,8 +70,8 @@ test("a joining flow runs down a wide page and outlines branches on a phone", as
   page,
 }) => {
   await page.setViewportSize({ width: 1366, height: 900 });
-  await page.goto("/showcase/diagrams");
-  const flow = page.locator("figure.flow").nth(1);
+  await page.goto("/sites/instruments/diagrams");
+  const flow = page.locator("figure.flow");
   await expect(flow.locator(".flow-node")).toHaveCount(9);
   await expect(flow.locator(".flow-node--ask")).toHaveCount(1);
   await expect(flow.locator(".flow-label")).toHaveCount(2);
@@ -115,6 +115,7 @@ test("a joining flow runs down a wide page and outlines branches on a phone", as
 
 test("the preview page finds no layout problems in the sample flows", async ({
   page,
+  previewURL,
 }) => {
   const chain = {
     over: "从取样到回到同一位病人：几个星期",
@@ -146,7 +147,7 @@ test("the preview page finds no layout problems in the sample flows", async ({
       },
       [chain, branching],
     );
-    await page.goto("/showcase/preview");
+    await page.goto(previewURL);
     await page.waitForFunction(() => window.__previewResult);
     expect(await page.evaluate(() => window.__previewResult)).toEqual([
       { where: "flow 1", warnings: [] },
@@ -169,6 +170,7 @@ test("the preview page finds no layout problems in the sample flows", async ({
 
 test("notes and an aligned column stand beside the main line on a wide page and fold under it on a phone", async ({
   page,
+  previewURL,
 }) => {
   const flow = {
     direction: "down",
@@ -198,7 +200,7 @@ test("notes and an aligned column stand beside the main line on a wide page and 
         { where: "fold", kind: "flow", value, caption: "" },
       ];
     }, flow);
-    await page.goto("/showcase/preview");
+    await page.goto(previewURL);
     await page.waitForFunction(() => window.__previewResult);
     expect(await page.evaluate(() => window.__previewResult)).toEqual([
       { where: "fold", warnings: [] },
@@ -219,6 +221,7 @@ test("notes and an aligned column stand beside the main line on a wide page and 
 
 test("the preview page finds no layout problems in a crowded dated timeline", async ({
   page,
+  previewURL,
 }) => {
   // Eight events in twelve years, four of them within four years, with long
   // labels and an undated pair: the case where leaders used to cross labels.
@@ -253,7 +256,7 @@ test("the preview page finds no layout problems in a crowded dated timeline", as
         { where: "sample", kind: "timeline", value, caption: "" },
       ];
     }, timeline);
-    await page.goto("/showcase/preview");
+    await page.goto(previewURL);
     await page.waitForFunction(() => window.__previewResult);
     expect(await page.evaluate(() => window.__previewResult)).toEqual([
       { where: "sample", warnings: [] },
@@ -263,6 +266,7 @@ test("the preview page finds no layout problems in a crowded dated timeline", as
 
 test("a monthly timeline with shapes, a legend and an accented marker lays out cleanly at both widths", async ({
   page,
+  previewURL,
 }) => {
   // Dense dates within one year in two lanes: month ticks, every mark shape,
   // a marker with a line under the axis.
@@ -306,7 +310,7 @@ test("a monthly timeline with shapes, a legend and an accented marker lays out c
         { where: "sample", kind: "timeline", value, caption: "" },
       ];
     }, timeline);
-    await page.goto("/showcase/preview");
+    await page.goto(previewURL);
     await page.waitForFunction(() => window.__previewResult);
     expect(await page.evaluate(() => window.__previewResult)).toEqual([
       { where: "sample", warnings: [] },

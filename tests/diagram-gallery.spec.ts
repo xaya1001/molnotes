@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { captureEvidence, expect, test } from "./helpers/test.ts";
+import { captureEvidence, expect, test } from "./helpers/preview.ts";
 import { parse } from "yaml";
 
 // Every published kind of timeline and flow, at desktop and phone width:
@@ -16,6 +16,7 @@ for (const [width, height] of [
 ])
   test(`the figure gallery lays out without warnings at ${width}px`, async ({
     page,
+    previewURL,
   }) => {
     await page.setViewportSize({ width, height });
     await page.addInitScript(
@@ -24,7 +25,7 @@ for (const [width, height] of [
       },
       gallery.map((f, i) => ({ ...f, where: `gallery ${i + 1}` })),
     );
-    await page.goto("/showcase/preview");
+    await page.goto(previewURL);
     await page.waitForFunction(() => window.__previewResult, null, {
       timeout: 60_000,
     });

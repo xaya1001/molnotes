@@ -6,10 +6,8 @@ import { panelReferences, type Panels } from "../shared/panels.ts";
 // structures whose drawing stacks atoms or bonds.
 //
 //   npm run content:preview -- notes/<dir>[/<slug>] | sites/<slug> ...
-import { execFileSync } from "node:child_process";
-import { createServer } from "node:http";
-import { mkdir, readFile, rm, stat, utimes } from "node:fs/promises";
-import { extname, join, resolve } from "node:path";
+import { mkdir, readFile, rm } from "node:fs/promises";
+import { join } from "node:path";
 import { chromium } from "playwright";
 import { moleculeToolkit } from "../shared/molecule-toolkit.ts";
 import {
@@ -30,12 +28,9 @@ import { inspectRequest } from "./content/requests.ts";
 import { parseSiteManifest } from "../shared/site-catalog.ts";
 import { layoutProblems } from "../shared/molecule-layout.ts";
 import { setting } from "../shared/settings.ts";
-import type { AddressInfo } from "node:net";
-import type { Server } from "node:http";
-import { withDirectoryLock } from "./content/directory-lock.ts";
+import { withPreviewServer } from "./content/preview-server.ts";
 import { previewCacheRoot, previewOutput } from "./content/preview-cache.ts";
 
-const repo = resolve(import.meta.dirname, "..");
 const content = setting("MOLNOTES_CONTENT_DIR");
 const library = await readChemicalLibrary(content);
 const cache = previewCacheRoot();
@@ -96,12 +91,7 @@ async function unitFigures(unit: string, errors: string[]) {
       unit,
       library.entries,
     );
-    for (const asset of assets) {
-      const bytes = Buffer.isBuffer(asset.bytes)
-        ? asset.bytes
-        : await readFile(asset.bytes.file);
-      library.assets.push({ ...asset, bytes });
-    }
+    library.assets.push(...assets);
     return previews.map((value): Figure => ({
       kind: "note",
       where: `${value.note.path.slice(1)}.md`,
@@ -111,97 +101,6 @@ async function unitFigures(unit: string, errors: string[]) {
   }
   throw new Error(
     `${unit}: expected notes/<dir>, notes/<dir>/<slug> or sites/<slug>`,
-  );
-}
-
-/** This checkout's build; a clean checkout reuses it across runs. */
-async function build(fd: number) {
-  const head = execFileSync("git", ["rev-parse", "--short", "HEAD"], {
-    cwd: repo,
-    encoding: "utf8",
-  }).trim();
-  const dirty = execFileSync(
-    "git",
-    ["status", "--porcelain", "src", "shared", "index.html"],
-    {
-      cwd: repo,
-      encoding: "utf8",
-    },
-  ).trim();
-  const out = join(builds, dirty ? `${head}-dirty` : head);
-  const ready = await stat(join(out, "showcase/index.html")).then(
-    () => true,
-    () => false,
-  );
-  if (!ready || dirty)
-    execFileSync(
-      join(repo, "node_modules/.bin/vite"),
-      [
-        "build",
-        "--configLoader",
-        "runner",
-        "--outDir",
-        out,
-        "--emptyOutDir",
-        "--logLevel",
-        "warn",
-      ],
-      { cwd: repo, stdio: ["inherit", "inherit", "inherit", fd] },
-    );
-  const now = new Date();
-  await utimes(out, now, now);
-  return out;
-}
-
-const types: Record<string, string> = {
-  ".html": "text/html",
-  ".js": "text/javascript",
-  ".css": "text/css",
-  ".wasm": "application/wasm",
-  ".woff2": "font/woff2",
-  ".svg": "image/svg+xml",
-};
-// The page chrome asks for the site's sections and records; a preview has none.
-const emptyApi: Record<string, unknown> = {
-  "/api/catalog": { groups: [], sites: [], directories: [] },
-  "/api/records": {},
-};
-function serve(root: string, snapshot: LibrarySnapshot) {
-  const server = createServer(async (request, response) => {
-    const path = new URL(request.url!, "http://local").pathname;
-    if (Object.hasOwn(emptyApi, path)) {
-      response.writeHead(200, { "content-type": "application/json" });
-      response.end(JSON.stringify(emptyApi[path]));
-      return;
-    }
-    if (path === "/api/library") {
-      response.writeHead(200, { "content-type": "application/json" });
-      response.end(JSON.stringify(snapshot));
-      return;
-    }
-    const asset = library.assets.find(
-      (asset) => `/${asset.scope}/${asset.path}` === path,
-    );
-    if (asset) {
-      response.writeHead(200, { "content-type": asset.content_type });
-      response.end(asset.bytes);
-      return;
-    }
-    const file = extname(path)
-      ? join(root, path)
-      : join(root, path.split("/")[1], "index.html");
-    try {
-      const body = await readFile(file);
-      response.writeHead(200, {
-        "content-type": types[extname(file)] ?? "application/octet-stream",
-      });
-      response.end(body);
-    } catch {
-      response.writeHead(404).end();
-    }
-  });
-  return new Promise<Server>((done) =>
-    server.listen(0, "127.0.0.1", () => done(server)),
   );
 }
 
@@ -252,19 +151,13 @@ const report = figures.map((figure) => ({
   shots: [] as string[],
   warnings: [] as string[],
 }));
-await withDirectoryLock(builds, "exclusive", async (fd) => {
-  const root = await build(fd);
+await withPreviewServer(builds, snapshot, library.assets, async (url) => {
   await rm(out, { recursive: true, force: true });
   await mkdir(out, { recursive: true });
-  const server = await serve(root, snapshot);
-  try {
-    await render(server);
-  } finally {
-    server.close();
-  }
+  await render(url);
 });
 
-async function render(server: Server) {
+async function render(url: string) {
   const browser = await chromium.launch();
   try {
     for (const [width, height] of widths) {
@@ -279,9 +172,7 @@ async function render(server: Server) {
         },
         { figures, snapshot },
       );
-      await page.goto(
-        `http://127.0.0.1:${(server.address() as AddressInfo).port}/showcase/preview`,
-      );
+      await page.goto(url);
       await page.waitForFunction(() => window.__previewResult, null, {
         timeout: 90_000,
       });

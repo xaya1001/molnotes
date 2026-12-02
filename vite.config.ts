@@ -10,7 +10,6 @@ const entries = Object.fromEntries(
     glossary: "glossary/index.html",
     library: "library/index.html",
     system: "system/index.html",
-    showcase: "showcase/index.html",
     topic: "topic/index.html",
   }).map(([name, path]) => [name, resolve(root, path)]),
 );
@@ -22,15 +21,16 @@ const routed: Plugin = {
       if (!path.includes(".")) {
         if (/^\/(sites|practice)\/[^/]+(?:\/|$)/.test(path))
           request.url = "/topic/index.html";
-        else if (/^\/(notes|showcase)(?:\/|$)/.test(path))
-          request.url = `/${path.split("/")[1]}/index.html`;
+        else if (/^\/notes(?:\/|$)/.test(path))
+          request.url = "/notes/index.html";
       }
       next();
     });
   },
 };
 const backend = process.env.MOLNOTES_DEV_API || "http://127.0.0.1:8080";
-export default defineConfig({
+export default defineConfig(({ mode }) => ({
+  appType: "mpa",
   plugins: [vue(), routed],
   resolve: { alias: { "@ui": resolve(root, "src/ui") } },
   server: {
@@ -43,5 +43,12 @@ export default defineConfig({
       "^/(sites|notes)/[^/]+/cited/": backend,
     },
   },
-  build: { rolldownOptions: { input: entries } },
-});
+  build: {
+    rolldownOptions: {
+      input:
+        mode === "content-preview"
+          ? resolve(root, "preview/index.html")
+          : entries,
+    },
+  },
+}));
