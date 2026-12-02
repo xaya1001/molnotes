@@ -218,8 +218,10 @@ function jump(line: number) {
               class="request-line"
               :class="{ 'request-line--error': row.error }"
             >
-              <span class="request-ln">{{ row.line }}</span
-              ><span class="request-src">{{ row.text || " " }}</span>
+              <span class="request-ln">{{ row.line }}</span><span
+                class="request-src"
+                >{{ row.text || " " }}</span
+              >
             </div>
             <div v-else class="request-gap" aria-hidden="true">⋯</div></template
           >

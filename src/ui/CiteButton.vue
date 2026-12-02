@@ -14,6 +14,7 @@ const citation = computed(() => context?.citations[props.href]);
     class="cite"
     @click="context.open(href)"
   >
-    {{ label ?? citationLabel(citation) }}</button
-  ><template v-else>{{ label }}</template>
+    {{ label ?? citationLabel(citation) }}</button><template v-else>{{
+    label
+  }}</template>
 </template>
