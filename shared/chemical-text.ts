@@ -32,6 +32,17 @@ const assayIdentifiers = new Set([
   "LD50",
 ]);
 
+function formulaSymbolCount(word: string) {
+  let count = 0;
+  while (word) {
+    const symbol = formulaSymbol.exec(word);
+    if (!symbol || symbol[1].length > 2) return 0;
+    count++;
+    word = word.slice(symbol[0].length);
+  }
+  return count;
+}
+
 /** Complete formula words alone receive automatic table subscripts. */
 export function tableFormulaWords(text: string) {
   return [
@@ -39,16 +50,9 @@ export function tableFormulaWords(text: string) {
       /(?:[A-Za-z\p{Script=Greek}0-9_\\()[\]@=#+:%]|(?<=\d)\.(?=\d))+/gu,
     ),
   ].filter((match) => {
-    let word = match[0].replace(/\\(.)/g, "$1");
+    const word = match[0].replace(/\\(.)/g, "$1");
     if (!/\d/.test(word) || assayIdentifiers.has(word)) return false;
-    let symbols = 0;
-    while (word) {
-      const symbol = formulaSymbol.exec(word);
-      if (!symbol || symbol[1].length > 2) return false;
-      symbols++;
-      word = word.slice(symbol[0].length);
-    }
-    return symbols >= 2;
+    return formulaSymbolCount(word) >= 2;
   });
 }
 
@@ -59,7 +63,7 @@ export function chemicalTextRuns(
 ): ChemicalTextRun[] {
   const runs: ChemicalTextRun[] = [];
   const pattern =
-    /\\.|\^\{[^}]*\}|\^(?:\w+(?:,\w+)*|[+\-–−‡])|_\{[^}]*\}|_\w|[₀₁₂₃₄₅₆₇₈₉]+|(?<=[A-Za-z)\]])\d+|(?<![A-Za-z])(?:tert|sec|cis|trans|syn|anti|t|n|p|i|m|o|s|R|S|E|Z)-(?=[A-Za-z])|(?<![A-Za-z])(?:dr|ee|er|cat\.|rac)(?![A-Za-z])/gu;
+    /\\.|\^\{[^}]*\}|\^(?:\w+(?:,\w+)*|[+\-–−‡])|_\{[^}]*\}|_\w|[₀₁₂₃₄₅₆₇₈₉]+|(?<=[A-Za-z)\]])\d+|(?<=[A-Za-z\d₀-₉])[+−-](?=$|[\s,.;:，；、。（）()])|(?<![A-Za-z])(?:tert|sec|cis|trans|syn|anti|t|n|p|i|m|o|s|R|S|E|Z)-(?=[A-Za-z])|(?<![A-Za-z])(?:dr|ee|er|cat\.|rac)(?![A-Za-z])/gu;
   const append = (
     part: string,
     bold: boolean,
@@ -84,7 +88,21 @@ export function chemicalTextRuns(
       append(content.slice(cursor, match.index), bold, italic);
       const token = match[0];
       if (token.startsWith("\\")) append(token.slice(1), bold, italic);
-      else if (token.startsWith("^") || token.startsWith("_")) {
+      else if (/^[+−-]$/.test(token)) {
+        const word = content
+          .slice(0, match.index)
+          .match(/[A-Za-z\d₀-₉]+$/u)?.[0];
+        const charge =
+          context === "figure" &&
+          word &&
+          formulaSymbolCount(word.normalize("NFKC"));
+        append(
+          charge && token === "-" ? "−" : token,
+          bold,
+          italic,
+          charge ? "super" : undefined,
+        );
+      } else if (token.startsWith("^") || token.startsWith("_")) {
         const script = token[0] === "^" ? "super" : "sub";
         const value = token[1] === "{" ? token.slice(2, -1) : token.slice(1);
         append(

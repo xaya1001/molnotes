@@ -58,6 +58,54 @@ test("aligned route depictions preserve a linear triple-bond centre", async () =
   }
 });
 
+test("connected drawings keep the direction of a shared chain across a change in condensation", async () => {
+  const { compileFigure } = await import("../scripts/figure-scene.ts");
+  const compiled = await compileFigure({
+    kind: "scheme",
+    states: {
+      a: { compounds: { structure: { smiles: "CO[C:1](=O)CC[CH2:2]C#N" } } },
+      b: {
+        compounds: {
+          structure: {
+            smiles: "CO[C:1](=O)CC[CH2:2]C1=NCCO1",
+            abbreviate: false,
+          },
+        },
+      },
+    },
+    arrows: { step: { from: "a", to: "b", kind: "forward", role: "reaction" } },
+  });
+  const edge = arrowAt(compiled.entries[compiled.reference.ref]);
+  const rd = await moleculeToolkit();
+  const chain = rd.get_qmol("O=C(O)CCC")!;
+  const vectors = [];
+  try {
+    for (const placement of edge.drawing.scene.molecules) {
+      const compound = compiled.entries[placement.compound];
+      assert.equal(compound.kind, "compound");
+      const coords = compound.variants![placement.variant!].coords;
+      const mol = rd.get_mol(compound.smiles)!;
+      try {
+        const { atoms } = JSON.parse(mol.get_substruct_match(chain)) as {
+          atoms: number[];
+        };
+        const a = coords[compound.atomIds[atoms[1]]],
+          b = coords[compound.atomIds[atoms[5]]];
+        vectors.push({ x: b.x - a.x, y: b.y - a.y });
+      } finally {
+        mol.delete();
+      }
+    }
+  } finally {
+    chain.delete();
+  }
+  assert.equal(vectors.length, 2);
+  const [u, v] = vectors;
+  const similarity =
+    (u.x * v.x + u.y * v.y) / (Math.hypot(u.x, u.y) * Math.hypot(v.x, v.y));
+  assert.ok(similarity > Math.cos(Math.PI / 6), String(similarity));
+});
+
 test("wide terminal groups clear neighboring atom glyphs while retaining bond length", async () => {
   const rd = await moleculeToolkit();
   const mol = rd.get_mol(

@@ -11,8 +11,6 @@ import type {
 } from "../shared/chemical-library/types.ts";
 import { compilePanelScene, type PanelCell } from "./figure-panels.ts";
 import { compileGraphLayout } from "./figure-route.ts";
-import { prepareFigure } from "../src/ui/library/prepare.ts";
-import { loadFigureFonts } from "./figure-fonts.ts";
 import { moleculeToolkit } from "../shared/molecule-toolkit.ts";
 import {
   compoundView,
@@ -36,7 +34,8 @@ export async function compileStateLayout(
   placementCaptions: boolean,
 ): Promise<Scene> {
   const bonds = partialBonds.filter(([a, b]) => a.molecule !== b.molecule);
-  if (cells.length === 2 && bonds.length) {
+  const pairs = bonds.length ? bonds : contacts;
+  if (cells.length === 2 && pairs.length) {
     const toolkit = await moleculeToolkit();
     const drawings = cells.map(({ scene }) => {
       const placement = scene.molecules[0];
@@ -74,65 +73,30 @@ export async function compileStateLayout(
     const positioned = placeBondContacts(
       fixed,
       moving,
-      bonds.map(([a, b]) =>
+      pairs.map(([a, b]) =>
         a.molecule === anchor.id
           ? [fixed.point(a), moving.point(b)]
           : [fixed.point(b), moving.point(a)],
       ),
+      bonds.length ? "partial" : "electron",
     );
-    if (!positioned) throw new Error("No clear placement for partial bonds");
-    if (Math.abs(positioned.rotate) > 1e-9)
-      shifted.rotate = (shifted.rotate ?? 0) + positioned.rotate;
-    return compilePanelScene(
-      library,
-      entry,
-      {},
-      cells,
-      style,
-      placementCaptions,
-      { [anchor.id]: { x: 0, y: 0 }, [shifted.id]: positioned.at },
-    );
+    if (!positioned && bonds.length)
+      throw new Error("No clear placement for partial bonds");
+    if (positioned) {
+      if (Math.abs(positioned.rotate) > 1e-9)
+        shifted.rotate = (shifted.rotate ?? 0) + positioned.rotate;
+      return compilePanelScene(
+        library,
+        entry,
+        {},
+        cells,
+        style,
+        placementCaptions,
+        { [anchor.id]: { x: 0, y: 0 }, [shifted.id]: positioned.at },
+      );
+    }
   }
-  const forward = await compilePanelScene(
-    library,
-    entry,
-    {},
-    cells,
-    style,
-    placementCaptions,
-  );
-  if (cells.length !== 2 || !contacts.length) return forward;
-  const reverse = await compilePanelScene(
-    library,
-    entry,
-    {},
-    [...cells].reverse(),
-    style,
-    placementCaptions,
-  );
-  const options = {
-    style,
-    fonts: await loadFigureFonts(),
-    toolkit: await moleculeToolkit(),
-    canvas: "scene" as const,
-  };
-  const distance = async (scene: Scene) => {
-    const geometry = await prepareFigure(
-      { ...library, [entry.id]: entry },
-      { ref: entry.id },
-      { ...options, scene },
-    );
-    const at = (ref: AtomRef) =>
-      geometry.atomPoints[`${ref.molecule}:${ref.atom}`];
-    return contacts.reduce(
-      (sum, [a, b]) => sum + Math.hypot(at(a).x - at(b).x, at(a).y - at(b).y),
-      0,
-    );
-  };
-  // Keep the reaction sites close by putting their exposed ends toward one another.
-  return (await distance(reverse)) < (await distance(forward)) - 0.1
-    ? reverse
-    : forward;
+  return compilePanelScene(library, entry, {}, cells, style, placementCaptions);
 }
 
 export async function compileGroupLayout(

@@ -36,7 +36,7 @@ import {
   counterionGroups,
   ionPairDistance,
 } from "../../../shared/chemical-library/ion-layout.ts";
-import { transformPoint, rectangle } from "./geometry-math.ts";
+import { transformPoint, rectangle, unionBoxes } from "./geometry-math.ts";
 import { boxOverlapsPolygon } from "./geometry-collision.ts";
 import { pathContours, inkIntersectsBox } from "./path-geometry.ts";
 import { refreshGeometry } from "./geometry-tree.ts";
@@ -262,6 +262,8 @@ export async function prepareFigure(
   if (entry.kind === "image")
     throw new Error(`Expected a chemical figure: ${entry.id}`);
   const B = token("--chemical-bond");
+  const radicalRadius = token("--chemical-line") * 1.125;
+  const pairRadius = token("--chemical-line");
   const toolkit = options.toolkit;
   const atomPoints: Record<string, Point> = {};
   const arrowLabels: Record<string, boolean> = {};
@@ -363,8 +365,9 @@ export async function prepareFigure(
       }
       for (const id of layout.methylLabels ?? [])
         atomLabels[c.atomIds.indexOf(id)] = "Me";
-      const nativeHydrogenLabels = new Set<number>();
+      const namedGlyphAtoms = new Set<number>();
       for (const [i, atom] of graph.atoms.entries()) {
+        if (atom.isotope) namedGlyphAtoms.add(i);
         if (!atom.chg || atomLabels[i]) continue;
         const symbol = elementSymbols[atom.z ?? 6];
         if (!symbol) continue;
@@ -376,7 +379,11 @@ export async function prepareFigure(
         );
         // Native orientation places hydrogens across from the attached bonds.
         if (atom.impHs && neighbors.length > 1) {
-          nativeHydrogenLabels.add(i);
+          namedGlyphAtoms.add(i);
+          continue;
+        }
+        if (atom.isotope) {
+          atomLabels[i] = `<sup>${atom.isotope}</sup>${symbol}${h}`;
           continue;
         }
         atomLabels[i] =
@@ -456,13 +463,13 @@ export async function prepareFigure(
       );
       if (count > graph.atoms.length) doc = draw(count);
       const nativeGlyphs = new Map<number, string[]>();
-      if (nativeHydrogenLabels.size) {
+      if (namedGlyphAtoms.size) {
         const textSvg = drawSvg(count, depiction, false, undefined, true);
         for (const [, index, character] of textSvg.matchAll(
           /<text\b[^>]+class='atom-(\d+)'[^>]*>\s*([^<]+?)\s*<\/text>/g,
         )) {
           const i = Number(index);
-          if (!nativeHydrogenLabels.has(i)) continue;
+          if (!namedGlyphAtoms.has(i)) continue;
           const letters = nativeGlyphs.get(i) ?? [];
           letters.push(character);
           nativeGlyphs.set(i, letters);
@@ -662,26 +669,54 @@ export async function prepareFigure(
           !bi &&
           ai.length === 1 &&
           graph.atoms[ai[0]]?.nRad &&
-          (graph.atoms[ai[0]].chg ||
-            explicitRadicals.has(
-              key({ molecule: id, atom: c.atomIds[ai[0]] }),
-            )) &&
           e.bounds &&
           Math.max(e.bounds.width, e.bounds.height) < B * 0.1
-        )
+        ) {
+          const owner = key({ molecule: id, atom: c.atomIds[ai[0]] });
+          if (!graph.atoms[ai[0]].chg && !explicitRadicals.has(owner)) {
+            const box = e.bounds;
+            const x = box.x + box.width / 2,
+              y = box.y + box.height / 2;
+            const dx = x - positions[ai[0]].x,
+              dy = y - positions[ai[0]].y;
+            const shift =
+              (radicalRadius + token("--chemical-line") - box.width / 2) /
+              (Math.hypot(dx, dy) || 1);
+            ctx.append(
+              g,
+              element("circle", {
+                cx: x + dx * shift,
+                cy: y + dy * shift,
+                r: radicalRadius,
+                "data-radical-owner": owner,
+                "data-label": owner + ":radical",
+                fill: f.atoms.has(owner)
+                  ? "var(--chemical-focus)"
+                  : f.support.has(owner)
+                    ? "var(--chemical-support)"
+                    : "var(--chemical-ink)",
+              }),
+            );
+          }
           continue;
+        }
         if (e.kind === "path" && !bi && !ai.length) continue;
         if (!bi && nativeGlyphs.has(ai[0])) {
           const i = ai[0],
             index = glyphCounts.get(i) ?? 0;
           glyphCounts.set(i, index + 1);
-          const glyph = nativeGlyphs.get(i)![index];
+          const letters = nativeGlyphs.get(i)!;
+          const glyph = letters[index];
           if (/^[+−-]$/.test(glyph)) {
             strippedChargeAtoms.add(key({ molecule: id, atom: c.atomIds[i] }));
             continue;
           }
-          if (glyph === elementSymbols[graph.atoms[i].z ?? 6][0])
+          const symbol = elementSymbols[graph.atoms[i].z ?? 6];
+          const start = letters.indexOf(symbol[0]);
+          if (start >= 0 && index >= start && index < start + symbol.length)
             ctx.set(e, "data-element-anchor", "true");
+          if (graph.atoms[i].isotope && index < start && /^\d+$/.test(glyph))
+            ctx.set(e, "data-isotope-mass", "true");
         }
         if (e.kind === "path" && bi) {
           const drawnIndex = Number(bi[1]);
@@ -764,11 +799,16 @@ export async function prepareFigure(
         const symbol = elementSymbols[atom.z ?? 6];
         if (
           symbol.length !== 2 ||
-          (atomLabels[i] && !atomLabels[i].startsWith(symbol))
+          (atomLabels[i] && !atom.isotope && !atomLabels[i].startsWith(symbol))
         )
           continue;
         const aid = key({ molecule: id, atom: c.atomIds[i] });
-        const glyphs = glyphsByAtom.get(aid)?.slice(0, 2) ?? [];
+        const label = glyphsByAtom.get(aid) ?? [];
+        const glyphs = atom.isotope
+          ? label.filter(
+              (node) => node.attributes["data-element-anchor"] === "true",
+            )
+          : label.slice(0, 2);
         if (glyphs.length !== 2) continue;
         const [first, second] = glyphs.map((node) => inkBox(node, g, ctx));
         const x =
@@ -837,6 +877,26 @@ export async function prepareFigure(
         });
         ctx.set(glyphs[0], "data-element-anchor", "true");
       }
+      for (const [i, atom] of graph.atoms.entries()) {
+        if (!atom.isotope) continue;
+        const glyphs =
+          glyphsByAtom.get(key({ molecule: id, atom: c.atomIds[i] })) ?? [];
+        const main = glyphs.find(
+          (g) => g.attributes["data-element-anchor"] === "true",
+        );
+        if (!main) continue;
+        const row = inkBox(main, g, ctx);
+        const prefix = glyphs.filter(
+          (glyph) => glyph.attributes["data-isotope-mass"] === "true",
+        );
+        if (!prefix.length) continue;
+        const mass = unionBoxes(prefix.map((glyph) => inkBox(glyph, g, ctx)))!;
+        const dx = row.left + row.width * 0.26 - (mass.x + mass.width);
+        const dy =
+          row.top - token("--chemical-line") * 0.5 - (mass.y + mass.height);
+        for (const glyph of prefix)
+          ctx.set(glyph, "transform", `translate(${dx} ${dy})`);
+      }
       const localPoints: Record<string, Point> = {};
       positions.forEach((p, i) => {
         const atom = key({
@@ -851,6 +911,11 @@ export async function prepareFigure(
         localPoints,
         strippedChargeAtoms,
         token("--chemical-atom-label-padding") * B,
+        new Set(
+          graph.atoms.flatMap((atom, i) =>
+            atom.isotope ? [key({ molecule: id, atom: c.atomIds[i] })] : [],
+          ),
+        ),
       );
       const rings = atomRings(graph);
       spaceChiralHydrogens(
@@ -978,6 +1043,7 @@ export async function prepareFigure(
           );
           const useAnchor =
             anchorNodes.length &&
+            !graph.atoms[i].isotope &&
             !counterions.some(
               ({ atoms, pivot }) => atoms.length > 1 && pivot === i,
             );
@@ -1066,9 +1132,9 @@ export async function prepareFigure(
             width: trace.width,
             filled: trace.filled,
           })),
-          new Set(
-            Object.keys(chargeValues).filter(
-              (i) => graph.atoms[Number(i)].nRad,
+          new Map(
+            Object.keys(chargeValues).flatMap((i) =>
+              graph.atoms[Number(i)].nRad ? [[i, radicalRadius] as const] : [],
             ),
           ),
         );
@@ -1112,7 +1178,7 @@ export async function prepareFigure(
               element("circle", {
                 cx: mark.dot.x,
                 cy: mark.dot.y,
-                r: chargeBond * 0.04,
+                r: radicalRadius,
                 fill: color,
                 "data-radical-owner": aid,
               }),
@@ -1752,10 +1818,16 @@ export async function prepareFigure(
         const angle = gaps[0]?.angle ?? (arrow ? aim : -45);
         dotAngle = angle + 90;
         if (l.kind === "radical") {
-          p = plus(origin, toward(angle, labelClearance(l.at, angle, B * 0.2)));
+          p = plus(
+            origin,
+            toward(
+              angle,
+              labelClearance(l.at, angle, radicalRadius + B * 0.16),
+            ),
+          );
         } else {
           const owner = glyphBoxes(l.at),
-            radius = B * 0.03,
+            radius = pairRadius,
             gap = token("--chemical-line"),
             position = (degrees: number) => {
               const direction = toward(degrees, 1);
@@ -1783,11 +1855,9 @@ export async function prepareFigure(
           const clear = (degrees: number) => {
             const centre = position(degrees),
               dx =
-                B * 0.053 * Math.abs(Math.cos(radians(degrees + 90))) +
-                B * 0.03,
+                radius * 2 * Math.abs(Math.cos(radians(degrees + 90))) + radius,
               dy =
-                B * 0.053 * Math.abs(Math.sin(radians(degrees + 90))) +
-                B * 0.03,
+                radius * 2 * Math.abs(Math.sin(radians(degrees + 90))) + radius,
               box = rectangle(centre.x - dx, centre.y - dy, 2 * dx, 2 * dy);
             return (
               !labels.some(
@@ -1857,13 +1927,15 @@ export async function prepareFigure(
       });
       ctx.append(parent, g);
       if (l.kind === "lonePair" || l.kind === "radical") {
-        for (const dx of l.kind === "radical" ? [0] : [-B * 0.053, B * 0.053])
+        for (const dx of l.kind === "radical"
+          ? [0]
+          : [-2 * pairRadius, 2 * pairRadius])
           ctx.append(
             g,
             element("circle", {
               cx: p.x + dx * Math.cos(radians(dotAngle)),
               cy: p.y + dx * Math.sin(radians(dotAngle)),
-              r: B * 0.03,
+              r: l.kind === "radical" ? radicalRadius : pairRadius,
               fill: "var(--chemical-ink)",
             }),
           );
@@ -1993,7 +2065,7 @@ export async function prepareFigure(
       )
       .sort((a, b) => a - b);
     const arrowBond = bondLengths.length
-      ? bondLengths[Math.floor(bondLengths.length / 2)]
+      ? Math.min(B, bondLengths[Math.floor(bondLengths.length / 2)])
       : B;
     const shapes = intents.length
       ? electronArrowShapes(

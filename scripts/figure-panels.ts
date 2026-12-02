@@ -105,7 +105,10 @@ export async function compilePanelScene(
       subtitle?: string | number;
       items: (string | number)[];
     }[];
-    cycle?: [string, Pick<GraphArrow, "kind" | "title" | "in" | "out">][];
+    cycle?: [
+      string,
+      Pick<GraphArrow, "kind" | "title" | "in" | "out" | "below">,
+    ][];
   },
   cells: PanelCell[],
   style: FigureStyle,
@@ -443,12 +446,16 @@ export async function compilePanelScene(
         putText(text, center.x, center.y);
         distance = radius + branch * (1 - Math.cos(phi)) + 2.4;
       }
-      if (edge.title !== undefined)
+      if (edge.title !== undefined || edge.below?.length)
         labels.push({
-          text: words(edge.title)
-            .split("\n")
-            .map((line) => `*${line}*`)
-            .join("\n"),
+          text: [
+            ...(edge.title === undefined
+              ? []
+              : words(edge.title)
+                  .split("\n")
+                  .map((line) => `*${line}*`)),
+            ...(edge.below ?? []),
+          ].join("\n"),
           angle: mid,
           distance,
         });

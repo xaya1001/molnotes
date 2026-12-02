@@ -8,6 +8,7 @@ import {
   polygonHitsSegment,
   segmentDistance,
   angleBetween,
+  arrowheadsOverlap,
 } from "./geometry-collision.ts";
 
 export interface ArrowAtom {
@@ -380,6 +381,8 @@ export function electronArrowShapes(
         h0 = 0.95 * B;
       }
     }
+    if (to.kind === "formingBond")
+      h0 = Math.min(h0, Math.max(B * 0.35, chord * 0.65));
     let ringOut: number | undefined,
       ringH = 0;
     if (shared.length && fa.length === 2 && ta.length === 2 && !arrow.bend) {
@@ -594,7 +597,13 @@ export function electronArrowShapes(
         if (p.y < vMinY) vMinY = p.y;
         if (p.y > vMaxY) vMaxY = p.y;
       }
-      if (length < B * 1.25) count++;
+      if (
+        length <
+        (to.kind === "formingBond"
+          ? Math.min(B * 1.25, chord * 1.12)
+          : B * 1.25)
+      )
+        count++;
       if (length > chord * 3.5) count++;
       if (chord < B * 1.2 || (fa.length === 2 && to.kind === "bond")) {
         let height = -Infinity;
@@ -607,7 +616,13 @@ export function electronArrowShapes(
             Math.abs(dx * (p.y - c.s.y) - dy * (p.x - c.s.x)) / denom;
           if (hVal > height) height = hVal;
         }
-        if (height < B * 0.36) count++;
+        if (
+          height <
+          (to.kind === "formingBond"
+            ? Math.min(B * 0.36, chord * 0.25)
+            : B * 0.36)
+        )
+          count++;
       }
       for (const box of boxes) {
         if (
@@ -731,6 +746,20 @@ export function electronArrowShapes(
         )
           count++;
       }
+      if (
+        from.kind === "lonePair" &&
+        fromMark &&
+        polygonsOverlap(
+          polygon,
+          rectPoints({
+            left: fromMark.point.x - fromMark.radius,
+            right: fromMark.point.x + fromMark.radius,
+            top: fromMark.point.y - fromMark.radius,
+            bottom: fromMark.point.y + fromMark.radius,
+          }),
+        )
+      )
+        count++;
       for (const box of boxes)
         if (polygonsOverlap(polygon, rectPoints(box), 0.5)) count++;
       for (const mark of Object.values(marks))
@@ -765,7 +794,12 @@ export function electronArrowShapes(
           count++;
       for (const other of drawnHeads)
         if (
-          polygonsOverlap(polygon, other, 0.5) ||
+          arrowheadsOverlap(
+            polygon,
+            other,
+            single && to.kind === "formingBond",
+            0.5,
+          ) ||
           pts
             .slice(1)
             .some((p, i) => polygonHitsSegment(other, pts[i], p, B * 0.055))
@@ -1044,7 +1078,7 @@ export function chargeMarks(
   atomFont: number,
   angles: Record<string, number> = {},
   ink: { points: Point[]; width: number; filled: boolean }[] = [],
-  radicalIons: ReadonlySet<string> = new Set(),
+  radicalRadii: ReadonlyMap<string, number> = new Map(),
 ) {
   const radius = atomFont * 0.3,
     placed: Record<string, { point: Point; radius: number; dot?: Point }> = {};
@@ -1140,19 +1174,20 @@ export function chargeMarks(
       const facing = aim ? dot({ x: dx, y: dy }, unit(sub(aim, p))) : 0;
       const score =
         index === 0 && angles[id] !== undefined ? 2 : aim ? facing : -index;
-      const dotPoint = radicalIons.has(id)
+      const dotRadius = radicalRadii.get(id) ?? 0;
+      const dotPoint = dotRadius
           ? {
-              x: point.x + (dx >= 0 ? 1 : -1) * (radius + B * 0.07),
+              x: point.x + (dx >= 0 ? 1 : -1) * (outer + dotRadius + B * 0.06),
               y: point.y,
             }
           : undefined,
         left = Math.min(
           point.x - outer,
-          dotPoint ? dotPoint.x - B * 0.04 : Infinity,
+          dotPoint ? dotPoint.x - dotRadius : Infinity,
         ),
         right = Math.max(
           point.x + outer,
-          dotPoint ? dotPoint.x + B * 0.04 : -Infinity,
+          dotPoint ? dotPoint.x + dotRadius : -Infinity,
         ),
         rectangle = [
           { x: left, y: point.y - outer },

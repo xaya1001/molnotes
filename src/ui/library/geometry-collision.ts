@@ -62,6 +62,31 @@ export function polygonsOverlap(a: Point[], b: Point[], pad = 0) {
   );
 }
 
+/** Fishhooks can meet at their tips while their heads remain distinct. */
+export function arrowheadsOverlap(
+  a: Point[],
+  b: Point[],
+  sharedBond: boolean,
+  pad = 0,
+) {
+  if (
+    sharedBond &&
+    a.length === 3 &&
+    b.length === 3 &&
+    Math.hypot(a[0].x - b[0].x, a[0].y - b[0].y) < 0.001
+  ) {
+    const withoutTip = ([tip, barb, back]: Point[]) => {
+      const near = (point: Point) => ({
+        x: tip.x + (point.x - tip.x) * 0.02,
+        y: tip.y + (point.y - tip.y) * 0.02,
+      });
+      return [near(barb), barb, back, near(back)];
+    };
+    return polygonsOverlap(withoutTip(a), withoutTip(b));
+  }
+  return polygonsOverlap(a, b, pad);
+}
+
 export function boxOverlapsPolygon(box: FigureRect, polygon: Point[]) {
   return polygonsOverlap(
     [

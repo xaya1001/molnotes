@@ -49,6 +49,7 @@ export function figureTextRuns(
 
 const openingPunctuation = /[（(「『【《〈“‘]$/u;
 const closingPunctuation = /^[）)」。、，；：！？』】》〉”’.,;:!?]/u;
+const chineseWords = new Intl.Segmenter("zh", { granularity: "word" });
 
 function narrowFigureTokens(
   input: string[],
@@ -87,13 +88,31 @@ function narrowFigureTokens(
       continue;
     }
     for (const word of withPunctuation(token.match(/\S+\s*/gu) ?? [], true)) {
-      const parts =
-        measure(word.trim()) <= width
-          ? [word]
-          : word.split(/(?<=\p{Script=Han})(?=\p{Script=Han})/u);
+      if (measure(word.trim()) <= width) {
+        tokens.push(word);
+        continue;
+      }
+      const starts = new Set(
+        [...chineseWords.segment(word)].map(({ index }) => index),
+      );
+      const parts = word.split(/(?<=\p{Script=Han})(?=\p{Script=Han})/u);
+      let offset = 0;
       for (const [index, part] of parts.entries()) {
+        // ICU splits some chemical suffixes from their stems.
+        if (
+          index &&
+          measure((tokens[tokens.length - 1] + part).trim()) <= width &&
+          (!starts.has(offset) ||
+            /^[体酸]/u.test(part) ||
+            word.startsWith("氨酸", offset))
+        ) {
+          tokens[tokens.length - 1] += part;
+          offset += part.length;
+          continue;
+        }
         if (index) hanBreaks.add(tokens.length);
         tokens.push(part);
+        offset += part.length;
       }
     }
   }

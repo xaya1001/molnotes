@@ -1,5 +1,6 @@
 import {
   angleBetween,
+  arrowheadsOverlap,
   boxOverlapsPolygon,
   insidePolygon,
   polygonHitsSegment,
@@ -479,6 +480,7 @@ export function figureGeometryDiagnostics(
   const completeLabels = new Map<string, FigureRect>();
   const labelGlyphs = new Map<string, FigureRect[]>();
   const elementGlyphs = new Map<string, FigureRect[]>();
+  const isotopeMasses = new Map<string, FigureRect[]>();
   for (const { id, r: layoutBox, el } of labels) {
     const ink =
       el.node.kind === "text"
@@ -486,6 +488,8 @@ export function figureGeometryDiagnostics(
         : null;
     const r = ink ? rectangle(ink.x, ink.y, ink.width, ink.height) : layoutBox;
     labelGlyphs.set(id, [...(labelGlyphs.get(id) ?? []), r]);
+    if (el.data.isotopeMass === "true")
+      isotopeMasses.set(id, [...(isotopeMasses.get(id) ?? []), r]);
     if (el.data.elementAnchor === "true")
       elementGlyphs.set(id, [...(elementGlyphs.get(id) ?? []), r]);
     const previous = completeLabels.get(id);
@@ -510,14 +514,16 @@ export function figureGeometryDiagnostics(
   for (const b of bonds)
     for (const [id, r] of completeLabels) {
       const paint = b.el.node.paint;
+      const boxes = b.own.includes(id)
+        ? [mainLabels.get(id)!, ...(isotopeMasses.get(id) ?? [])]
+        : [r];
+      const width =
+        paint.stroke === "none"
+          ? 0
+          : paint.strokeWidth * Math.hypot(b.el.matrix[0], b.el.matrix[1]);
       if (
-        inkIntersectsBox(
-          b.contours,
-          b.own.includes(id) ? mainLabels.get(id)! : r,
-          paint.stroke === "none"
-            ? 0
-            : paint.strokeWidth * Math.hypot(b.el.matrix[0], b.el.matrix[1]),
-          paint.fill !== "none",
+        boxes.some((box) =>
+          inkIntersectsBox(b.contours, box, width, paint.fill !== "none"),
         )
       )
         add(
@@ -717,14 +723,25 @@ export function figureGeometryDiagnostics(
         a.points[i].x - a.points[i - 1].x,
         a.points[i].y - a.points[i - 1].y,
       );
-    if (length < 1.2 * bondLength * scale)
+    const minimumLength =
+      target.kind === "formingBond" && headPoints.length
+        ? Math.min(
+            1.2 * bondLength * scale,
+            1.1 *
+              Math.hypot(
+                headPoints[0].x - a.points[0].x,
+                headPoints[0].y - a.points[0].y,
+              ),
+          )
+        : 1.2 * bondLength * scale;
+    if (length < minimumLength)
       add(
         "ARROW_TOO_SHORT",
         [a.id],
         "Move molecules apart or extend the curve",
         undefined,
         length,
-        1.2 * bondLength * scale,
+        minimumLength,
       );
     if (headPoints.length) {
       const start = a.points[0],
@@ -753,14 +770,18 @@ export function figureGeometryDiagnostics(
               ) / chord,
           ),
         );
-        if (height < 0.35 * bondLength * scale - 0.2)
+        const minimumHeight =
+          target.kind === "formingBond"
+            ? Math.min(0.35 * bondLength * scale, chord * 0.24)
+            : 0.35 * bondLength * scale;
+        if (height < minimumHeight - 0.2)
           add(
             "ARROW_TOO_FLAT",
             [a.id],
             "Raise the arc clear of the bonds",
             undefined,
             height,
-            0.35 * bondLength * scale,
+            minimumHeight,
           );
       }
     }
@@ -955,9 +976,32 @@ export function figureGeometryDiagnostics(
         );
     }
   }
+  const formingTargets = new Map(
+    arrows.flatMap(({ id, el }) => {
+      const target: Anchor = JSON.parse(el.data.to!);
+      return target.kind === "formingBond" && el.data.electrons === "1"
+        ? [
+            [
+              id,
+              JSON.stringify([
+                el.data.prefix,
+                ...target.atoms.map((a) => a.molecule + ":" + a.atom).sort(),
+              ]),
+            ] as const,
+          ]
+        : [];
+    }),
+  );
   for (let i = 0; i < heads.length; i++)
     for (const b of heads.slice(i + 1))
-      if (polygonsOverlap(heads[i].points, b.points))
+      if (
+        arrowheadsOverlap(
+          heads[i].points,
+          b.points,
+          formingTargets.has(b.id) &&
+            formingTargets.get(b.id) === formingTargets.get(heads[i].id),
+        )
+      )
         add(
           "ARROW_HEAD_ARROW_OVERLAP",
           [heads[i].id, b.id],

@@ -208,7 +208,8 @@ test("spectators leave the reacting fragment network free", () => {
     ],
     [[1, 3]],
   );
-  assert.ok(distance(placed[1], placed[3]) >= 2.3 - 1e-6);
+  const contact = distance(placed[1], placed[3]);
+  assert.ok(contact >= 1.8 - 1e-6 && contact < 2.3);
   assert.ok(
     Math.min(...placed.slice(1).map((p) => distance(p, placed[0]))) >=
       2.3 - 1e-6,

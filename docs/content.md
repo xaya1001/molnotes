@@ -594,12 +594,13 @@ Similar gaps favor upper right, upper left, lower right, then lower left.
 In multicomponent drawings, small neutral two-atom fragments use explicit `Me` labels for ordinary methyl carbons; isotope labels retain their full notation and an explicit `methylLabels` selection remains authoritative.
 Render diagnostics check each drawn bond against its own atom position or visible atomic label, including solid and hashed wedges; a bond exceeding 1.5 times its molecule’s median bond length is reported as stretched.
 Bond-label diagnostics compare the drawn contour, including stroke width, with the label ink boxes.
-The connecting bond clears the element glyphs at its endpoint.
+The connecting bond clears the element and isotope-mass glyphs at its endpoint, including each parallel stroke of a multiple bond.
 Two-letter symbols are centred as a unit horizontally and use the capital letter's visual height vertically.
 Lint reports a short visible bond below one-fifth of its full length and a linear centre more than 5° from 180°.
 Triple bonds within a ring retain the ring geometry.
 A lone pair or radical electron uses the bisector of the largest clear angular gap, opposite the bond at a one-bond atom.
-The line joining the two lone-pair dots is perpendicular to that radial direction.
+Radical dots measure 2.25 bond-stroke widths across.
+Each lone-pair dot measures two stroke widths, and the line joining the dots is perpendicular to that radial direction.
 A radical ion places its electron beside the charge as one mark under the charge placement rule.
 Electron-arrow sources occupy the clear sector facing their target first, followed by remaining radical electrons, lone pairs and charges in that order.
 The arrow starts outside its source mark, with clearance from labels, charges and bonds.
@@ -800,12 +801,15 @@ Use a saved `cmp_` or `cnf_` ID with `ref` and an optional named `variant` for a
 A state can supply `text` for a species without a structure.
 Structures accept `label`, `name`, `yield`, `note`, `bracket`, `scale`, `rot`, `flip`, `align`, `coordgen`, `drawing`, `abbreviate`, `abbreviations` and `numbers`.
 Positive rotation is counterclockwise after the flip.
+Across connected steps the compiler matches visible atoms of the shared scaffold even when the two structures use different abbreviations.
 Orientation propagates from `layout.anchor` or the largest uncrowded compound across connected reactants and products.
 `align: false` keeps an independent orientation. A named placement aligns to the selected structure.
 `layout.wrap: serpentine` reverses the next row after a downward turn.
 An arrow can specify `turn: down|elbow|wrap`, `side: left|right` and `reverse: false`.
 Structures reserve a row for page numbers and report yields beside the participant.
 
+An elementary arrow can specify a species-level single-electron transfer with `transfer: {from: donor, to: acceptor, electrons: 1}`.
+The donor and acceptor appear under the reaction arrow with a fishhook pointing to the acceptor.
 State `arrows` supply electron flow using mapped atoms.
 Use `lp(n)`, `charge(n)`, `radical(n)`, `bond(n,m)`, `pi(n,m)`, `atom(n)` and `between(n,m)`.
 Qualify an atom with its placement for multi-structure states, such as `lp(donor:1)`.
@@ -825,7 +829,8 @@ Chemical identity retains stereochemistry, isotope, charge and disconnected comp
 SMILES maps translate to saved atom IDs and stay separate from identity.
 `changes: false|off` may disable change coloring on a graph or an arrow.
 An arrow may specify `changes: {add: [mapNumbers], remove: [mapNumbers]}` to apply reviewed corrections to its products.
-Condition text, labels and footnotes use chemical subscripts, escaped locants and rich text.
+Condition text, labels and footnotes use chemical subscripts, attached ionic charges such as `H3O+`, escaped locants and rich text.
+Spaces around an arithmetic sign and bracketed addition counts retain their original typography.
 Figure-level `abbreviate: [Ph, Tr, Bz]` opts into named groups.
 `abbreviate: false` expands a structure, and `abbreviations` selects a specific mapped occurrence.
 `numbers: true` renders authored map numbers. Page `numbers` and `focus` decorate a view.

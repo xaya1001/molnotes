@@ -74,6 +74,7 @@ export function spaceBondEndpoints(
   atomPoints?: Record<string, Point>,
   strippedChargeAtoms?: ReadonlySet<string>,
   labelPadding = 0,
+  isotopeAtoms?: ReadonlySet<string>,
 ) {
   const labels = new Map<string, FigureRect[]>();
   const anchors = new Map<string, FigureRect[]>();
@@ -92,11 +93,15 @@ export function spaceBondEndpoints(
     if (trace.filled || trace.contours.some((c) => c.points.length !== 2))
       continue;
     const owners = (ctx.data(trace.el, "atoms") ?? "").split(" ");
-    const boxes = owners.flatMap((id) =>
-      labels.has(id)
-        ? [{ id, box: mainRowBox(anchors.get(id) ?? labels.get(id)!) }]
-        : [],
-    );
+    const boxes = owners.flatMap((id) => {
+      const glyphs = labels.get(id);
+      if (!glyphs) return [];
+      const row = mainRowBox(anchors.get(id) ?? glyphs);
+      if (!isotopeAtoms?.has(id)) return [{ id, box: row }];
+      // Clip against the raised mass and the element separately. The empty
+      // lower-left corner of their union can contain a neighboring ring stroke.
+      return glyphs.map((box) => ({ id, box }));
+    });
     if (!boxes.length) continue;
     let changed = false;
     const segments = trace.contours.map((contour) => {
@@ -160,6 +165,42 @@ export function spaceBondEndpoints(
         }
       }
       for (const { id, box } of boxes) {
+        if (isotopeAtoms?.has(id) && atomPoints) {
+          // An offset stroke of a multiple bond can cross the mass number
+          // even when its endpoint already clears the element.
+          const atom = atomPoints[id];
+          const near =
+            Math.hypot(points[0].x - atom.x, points[0].y - atom.y) <=
+            Math.hypot(points[1].x - atom.x, points[1].y - atom.y)
+              ? 0
+              : 1;
+          const p = points[near],
+            q = points[1 - near];
+          const pad = labelPadding + trace.width / 2;
+          let enter = 0,
+            exit = 1;
+          for (const [v, delta, lo, hi] of [
+            [p.x, q.x - p.x, box.x - pad, box.x + box.width + pad],
+            [p.y, q.y - p.y, box.y - pad, box.y + box.height + pad],
+          ]) {
+            if (Math.abs(delta) < 1e-8) {
+              if (v < lo || v > hi) exit = -1;
+            } else {
+              const t = (lo - v) / delta,
+                u = (hi - v) / delta;
+              enter = Math.max(enter, Math.min(t, u));
+              exit = Math.min(exit, Math.max(t, u));
+            }
+          }
+          if (enter <= exit && exit > 0 && exit < 1) {
+            points[near] = {
+              x: p.x + (q.x - p.x) * exit,
+              y: p.y + (q.y - p.y) * exit,
+            };
+            changed = true;
+          }
+          continue;
+        }
         const pad = restoredCharges.has(id)
           ? Math.max(trace.width / 2 + 0.1, labelPadding)
           : trace.width / 2 + 0.1;

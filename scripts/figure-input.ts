@@ -108,6 +108,7 @@ export type SchemeParticipant = {
 };
 export type SchemeEndpoint = string | SchemeParticipant;
 export type SchemeArrow = {
+  transfer?: { from: string; to: string; electrons: 1 };
   title?: Key;
   sources?: Sources;
   above?: Key;
@@ -449,6 +450,11 @@ export function validateFigureInput(source: unknown): {
           to: end,
           kind: arrowKind,
           role: choice("reaction", "elementary", "display"),
+          transfer: object({ from: string, to: string, electrons: choice(1) }, [
+            "from",
+            "to",
+            "electrons",
+          ]),
           title: text,
           sources,
           above: text,

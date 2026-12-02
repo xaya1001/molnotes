@@ -597,22 +597,29 @@ function orient(
   mol: Mol,
   reference: Mol,
   result = common(rd, reference, mol, false),
+  graphs?: { current: Mol; reference: Mol },
 ) {
-  if (result.numAtoms < 3) return;
+  if (result.numAtoms < 3 || result.canceled) return;
   const query = rd.get_qmol(result.smarts)!;
   try {
-    const rm = matched(rd, reference, query, result.comparison),
-      points = xy(mol),
-      rpoints = xy(reference),
-      ref = rm.map((i) => rpoints[i]);
+    const rm = matched(
+      rd,
+      graphs?.reference ?? reference,
+      query,
+      result.comparison,
+    );
     if (!rm.length) return;
-    const center = (p: [number, number][]) => [
-      p.reduce((n, p) => n + p[0], 0) / p.length,
-      p.reduce((n, p) => n + p[1], 0) / p.length,
-    ];
-    const rc = center(ref);
-    let best: { error: number; flip: number; angle: number } | undefined;
-    const matching = matchingCopy(rd, mol, result.comparison);
+    const points = xy(mol),
+      rpoints = xy(reference);
+    const visible = (drawing: Mol) =>
+      new Map(displayAtoms.get(drawing)!.original.map((atom, i) => [atom, i]));
+    const currentIndices = graphs && visible(mol),
+      referenceIndices = graphs && visible(reference);
+    const matching = matchingCopy(
+      rd,
+      graphs?.current ?? mol,
+      result.comparison,
+    );
     const matches: { atoms: number[] }[] = JSON.parse(
       matching.get_substruct_matches(
         query,
@@ -620,25 +627,52 @@ function orient(
       ),
     );
     matching.delete();
+    let best:
+      { count: number; error: number; flip: number; angle: number } | undefined;
     for (const match of matches) {
-      const selected = match.atoms.map((i) => points[i]),
-        c = center(selected);
-      for (const flip of [1, -1])
-        for (let k = 0; k < 12; k++) {
-          const angle = (k * Math.PI) / 6,
-            cos = Math.cos(angle),
-            sin = Math.sin(angle);
-          const error = selected.reduce((n, [x, y], i) => {
-            const dx = (x - c[0]) * flip,
-              dy = y - c[1];
-            return (
-              n +
-              (dx * cos - dy * sin - (ref[i][0] - rc[0])) ** 2 +
-              (dx * sin + dy * cos - (ref[i][1] - rc[1])) ** 2
-            );
-          }, 0);
-          if (!best || error < best.error - 1e-6) best = { error, flip, angle };
-        }
+      const pairs = match.atoms.flatMap((atom, i) => {
+        const a = currentIndices ? currentIndices.get(atom) : atom;
+        const b = referenceIndices ? referenceIndices.get(rm[i]) : rm[i];
+        return a === undefined || b === undefined
+          ? []
+          : [[points[a], rpoints[b]]];
+      });
+      if (pairs.length < 3 || (best && pairs.length < best.count)) continue;
+      const centers = [0, 1].map((j) =>
+        [0, 1].map(
+          (k) =>
+            pairs.reduce((sum, pair) => sum + pair[j][k], 0) / pairs.length,
+        ),
+      );
+      const centered = pairs.map(([p, q]) => [
+        p[0] - centers[0][0],
+        p[1] - centers[0][1],
+        q[0] - centers[1][0],
+        q[1] - centers[1][1],
+      ]);
+      for (const flip of [1, -1]) {
+        // Least-squares rotation on the visible part of the common scaffold.
+        const dot = centered.reduce(
+          (s, [x, y, u, v]) => s + flip * x * u + y * v,
+          0,
+        );
+        const cross = centered.reduce(
+          (s, [x, y, u, v]) => s + flip * x * v - y * u,
+          0,
+        );
+        const angle = Math.atan2(cross, dot),
+          cos = Math.cos(angle),
+          sin = Math.sin(angle);
+        const error = centered.reduce(
+          (s, [x, y, u, v]) =>
+            s +
+            (flip * x * cos - y * sin - u) ** 2 +
+            (flip * x * sin + y * cos - v) ** 2,
+          0,
+        );
+        if (!best || pairs.length > best.count || error < best.error - 1e-6)
+          best = { count: pairs.length, error, flip, angle };
+      }
     }
     if (best) {
       const { flip, angle } = best,
@@ -1218,6 +1252,29 @@ export function depictRoute(
               ),
           ),
         );
+        if (
+          reference &&
+          refKey &&
+          r.spec.align !== false &&
+          (displayAtoms.get(final)!.labels.size ||
+            displayAtoms.get(reference)!.labels.size)
+        ) {
+          // Condensation can hide one end of the same chain in the two drawings.
+          // Match the chemical graphs, then fit only atoms visible in both.
+          const graphs = {
+            current: fulls.get(key)!,
+            reference: fulls.get(refKey)!,
+          };
+          adopt(
+            orient(
+              rd,
+              final,
+              reference,
+              common(rd, graphs.reference, graphs.current, false),
+              graphs,
+            ),
+          );
+        }
         // Propagated references include the author's final rot/flip, while the saved placement owns that transform.
         const coords = savedCoordinates(
           graphOf(fulls.get(key)!),
