@@ -1,3 +1,5 @@
+import { RECORD_VERSION } from "../src/contracts/records.ts";
+import { putRecords } from "./helpers/records.ts";
 import { expect, test } from "./helpers/test.ts";
 
 test("figures open in a zoomable viewer and report images that fail", async ({
@@ -123,7 +125,22 @@ test("the data explorer sorts, keeps bounds marked and leaves missing cells out 
 
 test("the prediction matrix opens after every required cell and never fills an untested one", async ({
   page,
+  request,
 }) => {
+  const endpoint = "/api/records/topics/instruments";
+  await expect(
+    await putRecords(request, endpoint, {
+      data: {
+        version: RECORD_VERSION,
+        complete: [],
+        bookmarks: [],
+        notes: {},
+        matrices: {},
+      },
+    }),
+  ).toBeOK();
+  const savedCells = async () =>
+    (await (await request.get(endpoint)).json()).matrices.outcomes?.cells;
   await page.goto("/sites/instruments/observations");
   const grid = page.getByRole("region", { name: "演示矩阵" });
   async function predict(id: string, option: string) {
@@ -176,10 +193,12 @@ test("the prediction matrix opens after every required cell and never fills an u
   ).toBe(true);
   await page.setViewportSize({ width: 1280, height: 900 });
 
+  await expect.poll(savedCells).toEqual({ "a:x": 0, "b:y": 0, "c:z": 1 });
   await first.getByRole("button", { name: "重新判断" }).click();
   await expect(grid).toHaveCount(0);
   await expect(first.getByRole("radio", { name: "变色" })).not.toBeChecked();
   await expect(first.getByRole("radio", { name: "变色" })).toBeEnabled();
+  await expect.poll(savedCells).toEqual({ "b:y": 0, "c:z": 1 });
   await page.reload();
   await expect(page.getByTestId("matrix-a:x")).toBeVisible();
   await expect(
