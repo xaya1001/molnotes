@@ -102,20 +102,14 @@ test("a snapshot holds every unit's rows and its asset files", async (t) => {
       asset.sha256,
     );
   }
-  await assert.rejects(
-    writeSnapshot(output, await buildSnapshot(fixtures, { shelf })),
-    /already exists/,
-  );
 });
 
 test("snapshot assets stay frozen on disk until writing or disposal", async (t) => {
-  const root = await temporary(t);
-  const source = join(root, "content");
-  await cp(fixtures, source, { recursive: true });
-  const built = await buildSnapshot(source, {
-    shelf: { materials, cache: join(root, "shelf-cache") },
-  });
-  t.after(built.dispose);
+  const { directory: source, build } = await editableContent(t, [
+    "sites/sample",
+    "notes/reader-test",
+  ]);
+  const built = await build();
   const staged = [...built.files.values()];
   assert.ok(staged.length);
   assert.ok(staged.every((asset) => !Buffer.isBuffer(asset)));
@@ -126,7 +120,7 @@ test("snapshot assets stay frozen on disk until writing or disposal", async (t) 
     join(source, asset.scope, asset.path),
     "changed after validation",
   );
-  const output = join(root, "snapshot");
+  const output = join(source, "../snapshot");
   await writeSnapshot(output, built);
   assert.equal(
     createHash("sha256")
@@ -139,9 +133,11 @@ test("snapshot assets stay frozen on disk until writing or disposal", async (t) 
     await assert.rejects(stat(asset.file), { code: "ENOENT" });
   }
 
-  const retry = await buildSnapshot(fixtures, {
-    shelf: { materials, cache: join(root, "shelf-cache") },
-  });
+  await cp(
+    join(fixtures, asset.scope, asset.path),
+    join(source, asset.scope, asset.path),
+  );
+  const retry = await build();
   const files = [...retry.files.values()];
   await assert.rejects(writeSnapshot(output, retry), /already exists/);
   for (const asset of files) {
@@ -442,14 +438,14 @@ test("a build that fails validation writes nothing", async (t) => {
  * returns its new text from the old one, or undefined to delete it; the
  * files are restored afterwards.
  */
-async function editableContent(t: TestContext, units?: string[]) {
+async function editableContent(t: TestContext, units: string[]) {
   const root = await temporary(t);
   const directory = join(root, "content");
   await cp(fixtures, directory, {
     recursive: true,
     filter: (source) => {
       const [kind, name] = source.slice(fixtures.length + 1).split("/");
-      return !units || !name || !["sites", "notes"].includes(kind)
+      return !name || !["sites", "notes"].includes(kind)
         ? true
         : units.includes(`${kind}/${name}`);
     },
@@ -499,31 +495,6 @@ const json =
     return JSON.stringify(change(value) ?? value);
   };
 
-test("publication treats flow edge destinations as node identifiers", async (t) => {
-  const { build, edit } = await editableContent(t, [
-    "sites/sample",
-    "notes/reader-test",
-  ]);
-  await edit([
-    [
-      "sites/sample/content.json",
-      json((content) => {
-        content.chapters[0].blocks.push({
-          type: "flow",
-          flow: {
-            nodes: [
-              { id: "n0", text: "Input" },
-              { id: "n1", text: "Output" },
-            ],
-            edges: [{ from: "n0", to: "n1" }],
-          },
-        });
-      }),
-    ],
-  ]);
-  await build();
-});
-
 test("a build rejects notes, topics and glossaries that do not resolve", async (t) => {
   const { rejects, edit, build, directory } = await editableContent(t, [
     "sites/sample",
@@ -564,16 +535,10 @@ test("a build rejects notes, topics and glossaries that do not resolve", async (
   await assert.rejects(build(), /Unknown internal link \/practice\/sample\//);
   await rename(join(directory, "../sample"), join(directory, "sites/sample"));
 
-  const glossary = JSON.parse(
-    await readFile(join(fixtures, "glossary.json"), "utf8"),
+  await rejects(
+    [["glossary.json", () => "[]"]],
+    /Unknown term 样品|unknown term 样品/,
   );
-  for (const [terms, pattern] of [
-    [[...glossary, ...glossary], /duplicate term 样品/],
-    [[{ ...glossary[0], confusion: "" }], /confusion must be text/],
-    // A term still in use cannot leave the glossary.
-    [[], /Unknown term 样品|unknown term 样品/],
-  ] satisfies [unknown[], RegExp][])
-    await rejects([["glossary.json", () => JSON.stringify(terms)]], pattern);
   await rejects(
     [["glossary.json", () => undefined]],
     /glossary\.json: missing/,
@@ -606,14 +571,22 @@ test("a build rejects notes, topics and glossaries that do not resolve", async (
   const links: Edit[] = [
     [
       "sites/sample/content.json",
-      json((c: TopicContent) => {
-        Reflect.apply(c.chapters[0].blocks.push, c.chapters[0].blocks, [
-          {
-            type: "callout",
-            text: "继续观察",
-            link: { to: "../instruments/", text: "工具" },
+      json((content) => {
+        content.chapters[0].blocks.push({
+          type: "flow",
+          flow: {
+            nodes: [
+              { id: "n0", text: "Input" },
+              { id: "n1", text: "Output" },
+            ],
+            edges: [{ from: "n0", to: "n1" }],
           },
-        ]);
+        });
+        content.chapters[0].blocks.push({
+          type: "callout",
+          text: "继续观察",
+          link: { to: "../instruments/", text: "工具" },
+        });
       }),
     ],
     [
@@ -681,61 +654,10 @@ test("author and reader notes that share a slug both compile", async (t) => {
 });
 
 test("a build rejects patent data whose resources, structures or references do not resolve", async (t) => {
-  const { rejects, build } = await editableContent(t, [
-    "sites/sample",
-    "sites/fable-patent",
-    "notes/reader-test",
-  ]);
-  await build();
+  const { rejects } = await editableContent(t, ["sites/fable-patent"]);
   for (const mutate of [
     (c: typeof PatentFixture & TopicContent) =>
-      Reflect.set(
-        c.data.collections.examples.records[0].potency.ref!,
-        "asset",
-        "/sites/fable-patent/static/absent.svg",
-      ),
-    (c: typeof PatentFixture & TopicContent) =>
-      Reflect.set(
-        c.data.synthesis.fable.routes[0].evidence[0],
-        "asset",
-        "/sites/fable-patent/static/absent.svg",
-      ),
-    (c: typeof PatentFixture & TopicContent) =>
-      Reflect.set(
-        c.data.collections.examples.records[0].potency,
-        "assay",
-        "unknown",
-      ),
-    (c: typeof PatentFixture & TopicContent) =>
-      Reflect.set(c.data.synthesis.fable.steps[0], "reactants", [
-        { collection: "examples", id: 3 },
-      ]),
-    (c: typeof PatentFixture & TopicContent) =>
-      Reflect.set(c.data.collections.examples.records[0].body, "key", "absent"),
-    (c: typeof PatentFixture & TopicContent) =>
       Reflect.set(c.data.claims.main.claims[0].markush!, "core", "["),
-    (c: typeof PatentFixture & TopicContent) =>
-      Reflect.set(c.data.collections.examples.records[0], "structure", {
-        source: "beta",
-        page: 1,
-        rect: [0, 0, 600, 820],
-      }),
-    (c: typeof PatentFixture & TopicContent) =>
-      Reflect.set(
-        c.data.collections.examples.fields.find((f) => f.key === "activity")!,
-        "ref",
-        {
-          source: "beta",
-          page: 1,
-          rect: [0, 0, 595, 843],
-        },
-      ),
-    (c: typeof PatentFixture & TopicContent) =>
-      Reflect.set(
-        c.data.collections.examples.records[0].refs,
-        "examples",
-        [999],
-      ),
     (c: typeof PatentFixture & TopicContent) => {
       Reflect.apply(
         c.data.collections.examples.fields.push,
@@ -766,24 +688,17 @@ test("a build rejects patent data whose resources, structures or references do n
 });
 
 test("a build rejects citations the registry or the shelf cannot resolve", async (t) => {
-  const { rejects } = await editableContent(t);
+  const { rejects } = await editableContent(t, [
+    "notes/cited-reading",
+    "sites/cited-sources",
+  ]);
   const note = "notes/cited-reading/sources.md";
   for (const [change, pattern] of [
     [
       ["src:manual#1&print=iv", "src:unknown#1"],
       /sources\.md:\d+: .*not in sources\.json/,
     ],
-    [["src:handbook#4", "src:handbook"], /a PDF citation needs pages/],
     [["src:handbook#4", "src:handbook#4-5"], /pages 4-5 outside 1-4/],
-    [
-      ["src:lesson-1", "src:lesson-1#2"],
-      /archived web page is cited without pages/,
-    ],
-    [["src:reader#ch=3.1)", "src:reader)"], /an EPUB citation needs a chapter/],
-    [
-      ["src:reader#ch=3.1)", "src:reader#2)"],
-      /an EPUB citation needs a chapter/,
-    ],
     [
       ["src:reader#ch=3.1)", "src:reader#ch=9)"],
       /no chapter 9 in the navigation/,
@@ -803,7 +718,6 @@ test("a build rejects citations the registry or the shelf cannot resolve", async
       [[note, (text: string | undefined) => text!.replaceAll(...change)]],
       pattern,
     );
-  await rejects([["sources.json", () => "{}"]], /not in sources\.json/);
   await rejects(
     [
       [

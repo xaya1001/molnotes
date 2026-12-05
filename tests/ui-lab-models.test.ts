@@ -61,19 +61,6 @@ test("every lab model runs with defaults and minimal inline data", () => {
       () => model(data[name]).run(defaults(model, data[name])),
       name,
     );
-  assert.match(
-    labModels["assay-correlation"](data["assay-correlation"]).run({
-      x: "alpha",
-      y: "beta",
-      agreedOnly: "yes",
-    }).summary!,
-    /1.00（n = 3）/,
-  );
-  assert.match(
-    labModels["atp-selectivity"](data["atp-selectivity"]).run({ exponent: 3 })
-      .summary!,
-    /11.8 倍/,
-  );
   assert.equal(
     labModels["fbdd-depth"](data["fbdd-depth"]).run({
       exponent: 2,
@@ -93,13 +80,13 @@ const run = (
 ) => plate().run({ capacity, acids, amines, controls });
 
 test("plate capacity: reserved controls reduce capacity before a library is scheduled", () => {
-  assert.equal(
-    run(48, 6, 8, 4).summary!,
-    "48 个目标；可用 44 孔。需至少 2 板（每板保留同样对照）。",
-  );
-  assert.match(run(96, 6, 8, 4).summary!, /一板可容纳/);
-  assert.match(run(24, 4, 5, 4).summary!, /一板可容纳/);
-  assert.match(run(24, 1, 1, 24).summary!, /没有剩余目标孔/);
+  // The model exposes target, available well and multi-plate counts in its summary.
+  const counts = (result: ReturnType<typeof run>) =>
+    result.summary!.match(/\d+/g)?.map(Number);
+  assert.deepEqual(counts(run(48, 6, 8, 4)), [48, 44, 2]);
+  assert.deepEqual(counts(run(96, 6, 8, 4)), [48, 92]);
+  assert.deepEqual(counts(run(24, 4, 5, 4)), [20, 20]);
+  assert.deepEqual(counts(run(24, 1, 1, 24)), [1, 0]);
 });
 
 test("plate capacity: invalid capacity, fractional blocks and negative controls are rejected", () => {

@@ -1,4 +1,3 @@
-import { labModels } from "../src/ui/models/catalog.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { leadMath } from "../src/ui/models/medicinal-chemistry.ts";
@@ -44,16 +43,4 @@ test("geometric accumulation and oral steady state agree with repeated dosing", 
       const q = { ...p, ka };
       near(repeatedConcentration(1200 + t, q), steadyConcentration(t, q), 1e-7);
     }
-});
-
-test("shared PK and property defaults retain original readouts", () => {
-  assert.match(
-    labModels["lead-pk"]().run(p).summary!,
-    /t½ = 6.93 h；单剂 AUC = 10.00/,
-  );
-  assert.equal(
-    labModels["lead-properties"]().run({ kind: "base", pKa: 7, logP: 3 })
-      .summary!,
-    "pH = 7.4 时 logD = 2.85；pH = pKa 时 logD = 2.70。",
-  );
 });

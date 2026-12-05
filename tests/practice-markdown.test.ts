@@ -1,5 +1,4 @@
 import test from "node:test";
-import { spawnSync } from "node:child_process";
 import assert from "node:assert/strict";
 import {
   compilePracticeChapter,
@@ -21,6 +20,7 @@ import {
   inspectRequest,
 } from "../scripts/content/requests.ts";
 import { buildSnapshot } from "../scripts/content/content-publish.ts";
+import { writerCommand } from "../scripts/content/writer.ts";
 
 test("single chapter check and publication report the same chapter error", async (t) => {
   const root = mkdtempSync(join(tmpdir(), "practice-check-"));
@@ -48,19 +48,15 @@ test("single chapter check and publication report the same chapter error", async
   ]) {
     content.chapters = [{ ...chapter, ...change }, ...rest];
     writeFileSync(path, JSON.stringify(content));
-    const check = spawnSync(
-      process.execPath,
-      ["scripts/content.ts", "check", "sites/sample/content.json#start"],
-      {
-        encoding: "utf8",
-        env: { ...process.env, MOLNOTES_CONTENT_DIR: root },
+    let message: string | undefined;
+    await assert.rejects(
+      writerCommand(root, "check", ["sites/sample/content.json#start"]),
+      (error: Error) => {
+        message = error.message;
+        return true;
       },
     );
-    assert.equal(check.status, 1);
-    await assert.rejects(buildSnapshot(root), (error: Error) => {
-      assert.equal(error.message, check.stderr.trim());
-      return true;
-    });
+    await assert.rejects(buildSnapshot(root), { message: message! });
   }
 });
 
@@ -436,7 +432,7 @@ test("publication compiles the same exercise prose in JSON and Markdown", async 
   content.quiz[0].options = ["*First", "Second"];
   writeFileSync(path, JSON.stringify(content));
   await assert.rejects(
-    buildSnapshot(root),
+    readUnit(root, unit),
     /sites\/sample\/content\.json: question .* options\[0\]: Unparsed formatting marker \*/,
   );
   content.quiz[0].options = fields.options;
@@ -446,7 +442,7 @@ test("publication compiles the same exercise prose in JSON and Markdown", async 
     written.replace("A 比 B 多一个。", "A 比 {Sample 多一个。"),
   );
   await assert.rejects(
-    buildSnapshot(root),
+    readUnit(root, unit),
     /sites\/sample\/content\.json: chapter written question written-open answer\.text: Unparsed formatting marker \{/,
   );
   writeFileSync(
@@ -454,7 +450,7 @@ test("publication compiles the same exercise prose in JSON and Markdown", async 
     written.replace("A 比 B 多一个。", "A 比 $x_1 多一个。"),
   );
   await assert.rejects(
-    buildSnapshot(root),
+    readUnit(root, unit),
     /question written-open answer\.text: Unparsed formatting marker \$/,
   );
 });
@@ -491,7 +487,7 @@ test("practice chapter checks referenced note headings and explanations", async 
   );
 });
 
-test("check accepts a Markdown chapter and a JSON chapter selector", (t) => {
+test("check accepts a Markdown chapter and a JSON chapter selector", async (t) => {
   const root = mkdtempSync(join(tmpdir(), "practice-cli-"));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   writeFileSync(join(root, "glossary.json"), "[]");
@@ -529,12 +525,6 @@ test("check accepts a Markdown chapter and a JSON chapter selector", (t) => {
   for (const target of [
     "content/sites/practice/chapters/check.md",
     "sites/practice/content.json#json",
-  ]) {
-    const result = spawnSync(
-      process.execPath,
-      ["scripts/content.ts", "check", target],
-      { encoding: "utf8", env: { ...process.env, MOLNOTES_CONTENT_DIR: root } },
-    );
-    assert.equal(result.status, 0, result.stderr);
-  }
+  ])
+    await writerCommand(root, "check", [target]);
 });

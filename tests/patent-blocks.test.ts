@@ -10,16 +10,17 @@ import { filterRecords, recordsCsv } from "../src/ui/topic/patent-filter.ts";
 import { topicRecordsCodec } from "../server/web/records.ts";
 import { validatePatentAssets } from "../scripts/content/patent-assets.ts";
 import { readUnit, type SiteUnit } from "../scripts/content/content-files.ts";
-const fixture = (): typeof FixtureFixture & TopicContent =>
-  JSON.parse(
-    readFileSync(
-      new URL(
-        "./fixtures/content/sites/fable-patent/content.json",
-        import.meta.url,
-      ),
-      "utf8",
+const baseFixture = JSON.parse(
+  readFileSync(
+    new URL(
+      "./fixtures/content/sites/fable-patent/content.json",
+      import.meta.url,
     ),
-  );
+    "utf8",
+  ),
+);
+const fixture = (): typeof FixtureFixture & TopicContent =>
+  structuredClone(baseFixture);
 test("patent records preserve missing grades, numeric filters, ids and ordered bins", () => {
   const c = validateTopicContent(fixture()).data!.collections!.examples;
   assert.deepEqual(
@@ -77,6 +78,16 @@ test("content rejects bad cross references and page locations", () => {
         c.data.collections.examples.records[0].refs.examples,
         [99],
       ),
+    (c: typeof FixtureFixture) =>
+      Reflect.set(
+        c.data.collections.examples.records[0].potency,
+        "assay",
+        "unknown",
+      ),
+    (c: typeof FixtureFixture) =>
+      Reflect.set(c.data.synthesis.fable.steps[0], "reactants", [
+        { collection: "examples", id: 3 },
+      ]),
     (c: typeof FixtureFixture) =>
       Reflect.set(c.data.collections.examples.records[0].structure, "page", 4),
     (c: typeof FixtureFixture) =>

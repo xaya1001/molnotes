@@ -21,21 +21,15 @@ async function drawing(input: unknown) {
   walkGeometry(geometry.root, (n) => nodes.push(n));
   return { geometry, nodes, style };
 }
-const scope = {
-  kind: "scheme",
-  mark: "[#6]-F",
-  states: { a: { compounds: { a: { smiles: "CCF", yield: "80%" } } } },
-  arrows: {},
-  groups: { group1: { title: "Products", items: ["a"] } },
-};
-
-test("scope marks color the matching atoms and bond", async () => {
-  const { nodes, style } = await drawing({
-    ...scope,
+test("scope draws focus marks, yields and a title bar", async () => {
+  const { nodes, geometry, style } = await drawing({
+    kind: "scheme",
+    mark: "[#6]-F",
     states: {
-      ...scope.states,
+      a: { compounds: { a: { smiles: "CCF", yield: "80%" } } },
       b: { compounds: { b: { template: "chair", subs: { "1a": "Me" } } } },
     },
+    arrows: {},
     groups: { products: { title: "Products", items: ["a", "b"] } },
   });
   const colored = nodes.filter(
@@ -45,18 +39,12 @@ test("scope marks color the matching atoms and bond", async () => {
   );
   assert.ok(colored.some((n) => n.attributes["data-bond"]));
   assert.ok(colored.some((n) => n.attributes["data-label"]));
-});
 
-test("scope yields use the shared blue and bold text", async () => {
-  const { nodes, style } = await drawing(scope);
   const yieldText = nodes.find((n) => n.kind === "text" && n.text === "80%");
   assert.ok(yieldText?.kind === "text");
   assert.equal(yieldText.paint.fill, style.values["--chemical-yield"]);
   assert.ok(yieldText.runs.every((r) => r.weight === 700));
-});
 
-test("scope titles sit on a full width gray bar", async () => {
-  const { nodes, geometry, style } = await drawing(scope);
   const bar = nodes.find((n) => n.attributes["data-caption-box"] !== undefined);
   assert.ok(bar?.bounds);
   assert.equal(bar.paint.fill, style.values["--chemical-panel-fill"]);

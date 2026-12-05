@@ -4,11 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { validateTopicContent } from "../shared/topic-content.ts";
-import {
-  labModels,
-  modelInputs,
-  type LabInput,
-} from "../src/ui/models/catalog.ts";
+import { labModels, modelInputs } from "../src/ui/models/catalog.ts";
 import { routeComparison } from "../src/ui/models/organic-chemistry.ts";
 
 const {
@@ -62,42 +58,24 @@ test("intermediate mass adds every step's input and refuses impossible yields", 
     assert.throws(() => intermediateMass(100, bad));
   for (const api of [0, -1, NaN])
     assert.throws(() => intermediateMass(api, [1]));
+  const totals = resolutionTotals(100, 0.5, 0.9, 7);
+  assert.equal(totals.length, 7);
+  assert.equal(Math.round(totals[0]), 1258);
+  assert.equal(Math.round((totals[6] / totals[0] - 1) * 100), 56);
   assert.throws(() => resolutionTotals(100, 0.5, 0.9, 0));
 });
 
-test("shared lab defaults reproduce the original page readouts", () => {
-  for (const [name, expected] of [
-    ["route-pmi", "PMI = 50.0 kg/kg"],
-    [
-      "route-resolution",
-      "拆分放在第 1 步：1258 kg。放在第 7 步比放在第 1 步多 56%。",
-    ],
-  ]) {
-    const model = labModels[name];
-    assert.equal(
-      model().run(
-        Object.fromEntries(
-          (model().inputs as LabInput[]).map((input) => [
-            input.id,
-            input.default,
-          ]),
-        ),
-      ).summary!,
-      expected,
-    );
-  }
-});
-
-const fixture = (): typeof FixtureFixture & TopicContent =>
-  JSON.parse(
-    readFileSync(
-      new URL(
-        "./fixtures/content/sites/instruments/content.json",
-        import.meta.url,
-      ),
-      "utf8",
+const baseFixture = JSON.parse(
+  readFileSync(
+    new URL(
+      "./fixtures/content/sites/instruments/content.json",
+      import.meta.url,
     ),
-  );
+    "utf8",
+  ),
+);
+const fixture = (): typeof FixtureFixture & TopicContent =>
+  structuredClone(baseFixture);
 
 test("route ledger uses content labels, step yields and mass quantities", () => {
   const data = fixture().data.routeSample;

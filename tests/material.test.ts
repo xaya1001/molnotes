@@ -43,7 +43,7 @@ with zipfile.ZipFile(sys.argv[1], "w") as z:
     z.writestr("OEBPS/xhtml/ch01.xhtml", ch01)
     z.writestr("OEBPS/xhtml/glossary.xhtml", glossary)
     z.writestr("OEBPS/toc.ncx", "<ncx/>")
-    z.writestr("OEBPS/img/figure 1.png", b"\\x89PNG" + bytes(20 * 1024 * 1024))
+    z.writestr("OEBPS/img/figure 1.png", b"\\x89PNG" + bytes(20 * 1024 * 1024), compress_type=zipfile.ZIP_DEFLATED)
     z.writestr("OEBPS/fonts/body.otf", bytes(5000))
     z.writestr("OEBPS/audio/intro.mp3", bytes(5000))
 `,
@@ -153,11 +153,13 @@ test("cite renders neighbouring pages and extracts a whitelisted article", () =>
       return JSON.parse(result.stdout);
     };
     const handbook = "textbooks/sample-handbook.pdf";
-    const [middle, start, end, outside] = cite(
+    const [middle, start, end, outside, broken, lesson] = cite(
       { file: handbook, first: 2, last: 3 },
       { file: handbook, first: 1, last: 1 },
       { file: handbook, first: 4, last: 4 },
       { file: handbook, first: 4, last: 5 },
+      { file: "textbooks/broken-font.pdf", first: 1, last: 1 },
+      { file: "reports/sample-report/chapter-1.html" },
     );
     assert.equal(middle.pages, 4);
     assert.deepEqual(
@@ -173,17 +175,11 @@ test("cite renders neighbouring pages and extracts a whitelisted article", () =>
     assert.match(outside.error!, /pages 4-5 outside 1-4/);
     // MuPDF reports a font it cannot load and still renders the page; the
     // report goes to stderr so stdout stays the JSON answer.
-    const [broken] = cite({
-      file: "textbooks/broken-font.pdf",
-      first: 1,
-      last: 1,
-    });
     assert.deepEqual(
       broken.shown.map(({ page }) => page),
       [1],
     );
 
-    const [lesson] = cite({ file: "reports/sample-report/chapter-1.html" });
     assert.equal(lesson.url, "https://example.org/lesson-1");
     assert.equal(lesson.downloaded, "2026-10-01");
     assert.deepEqual(lesson.images, [
@@ -318,23 +314,28 @@ test("cite extracts an epub chapter with its images and section markers", () => 
         '<h4 data-section="2.1">小结</h4><p>小结正文。</p>',
       ].join(""),
     );
-    const archive = (name: string) =>
-      spawnSync(
-        "python3",
-        [
-          "-I",
-          "-c",
-          "import sys, zipfile; sys.stdout.buffer.write(zipfile.ZipFile(sys.argv[1]).read(sys.argv[2]))",
-          join(shelf, book),
-          name,
-        ],
-        { env },
-      ).stdout;
+    const archive = spawnSync(
+      "python3",
+      [
+        "-I",
+        "-c",
+        `import hashlib, json, sys, zipfile
+with zipfile.ZipFile(sys.argv[1]) as epub:
+    print(json.dumps([hashlib.sha256(epub.read(name)).hexdigest() for name in sys.argv[2:]]))
+`,
+        join(shelf, book),
+        ...["step-1.png", "eq-1.png", "figure 1.png"].map(
+          (name) => `OEBPS/images/${name}`,
+        ),
+      ],
+      { encoding: "utf8", env },
+    );
+    assert.equal(archive.status, 0, archive.stderr);
     assert.deepEqual(
-      pathways.images.map((path: string) => readFileSync(path)),
-      ["step-1.png", "eq-1.png", "figure 1.png"].map((name) =>
-        archive(`OEBPS/images/${name}`),
+      pathways.images.map((path: string) =>
+        createHash("sha256").update(readFileSync(path)).digest("hex"),
       ),
+      JSON.parse(archive.stdout),
     );
     // A chapter that starts inside a document leaves out what comes before it.
     assert.equal(

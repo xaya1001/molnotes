@@ -77,16 +77,17 @@ test("correlation and fold changes exclude missing and censored readings", () =>
   assert.equal(foldChange(rows[0], rows[4], "x"), undefined);
 });
 
-const fixture = (): typeof FixtureFixture & TopicContent =>
-  JSON.parse(
-    readFileSync(
-      new URL(
-        "./fixtures/content/sites/instruments/content.json",
-        import.meta.url,
-      ),
-      "utf8",
+const baseFixture = JSON.parse(
+  readFileSync(
+    new URL(
+      "./fixtures/content/sites/instruments/content.json",
+      import.meta.url,
     ),
-  );
+    "utf8",
+  ),
+);
+const fixture = (): typeof FixtureFixture & TopicContent =>
+  structuredClone(baseFixture);
 
 test("correlation controls derive ordered axes and source labels from the shared table", () => {
   const data = fixture().data.correlationSample;
@@ -135,32 +136,29 @@ test("shared cohorts require all exact columns while mixed axes remain pairwise"
   const model = labModels["assay-correlation"];
   modelInputs(model, data);
   const shared = model(data).run({ x: "alpha", y: "beta", agreedOnly: "yes" });
-  // Row6 has an alternate outside the selected axes/cohort: the whole row must still be excluded.
-  assert.ok(shared.summary!.includes("1.00（n = 3）"));
+  // The model exposes correlation and cohort size in its summary.
+  const stats = (summary: string) =>
+    summary.match(/\d+\.\d+|\d+/g)?.map(Number);
+  // A row with an alternate outside the selected axes is still excluded.
+  assert.deepEqual(stats(shared.summary!), [1, 3]);
   const both = model(data).run({ x: "alpha", y: "beta", agreedOnly: "no" });
-  assert.ok(
-    both.summary!.includes(`${data.alternates.alternate} 1.00（n = 4）`),
-  );
-  assert.ok(both.summary!.includes(`${data.alternates.listed} 1.00（n = 5）`));
-  assert.ok(
-    shared.summary!.endsWith(
-      `只用${data.correlation.cohort.description}的化合物。`,
-    ),
-  );
+  assert.deepEqual(stats(both.summary!), [1, 4, 1, 5]);
+  assert.ok(shared.summary!.includes(data.correlation.cohort.description));
   const pairwise = model(data).run({
     x: "alpha",
     y: "outside",
     agreedOnly: "yes",
   });
-  assert.ok(pairwise.summary!.includes("1.00（n = 5）"));
+  assert.deepEqual(stats(pairwise.summary!), [1, 5]);
   assert.ok(!pairwise.summary!.includes(data.correlation.cohort.description));
   data.correlation.cohort.keys = ["alpha", "beta"];
   modelInputs(model, data);
-  assert.ok(
-    model(data)
-      .run({ x: "alpha", y: "beta", agreedOnly: "yes" })
-      .summary!.includes("0.40（n = 5）"),
-  );
+  const smallerCohort = model(data).run({
+    x: "alpha",
+    y: "beta",
+    agreedOnly: "yes",
+  });
+  assert.deepEqual(stats(smallerCohort.summary!), [0.4, 5]);
 });
 
 test("publication rejects unknown or ambiguous correlation configuration", () => {

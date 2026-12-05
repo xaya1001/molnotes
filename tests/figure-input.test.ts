@@ -8,6 +8,7 @@ import {
   readFile,
   readdir,
   mkdtemp,
+  rm,
   writeFile,
   unlink,
 } from "node:fs/promises";
@@ -17,6 +18,7 @@ import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { parse } from "yaml";
 import { compileFigure } from "../scripts/figure-scene.ts";
+import { saveFigureSource } from "../scripts/figure-save.ts";
 import { finishFigureEntry } from "../scripts/figure-output.ts";
 import { validateFigureInput } from "../scripts/figure-input.ts";
 import { moleculeToolkit } from "../shared/molecule-toolkit.ts";
@@ -1107,11 +1109,12 @@ test("YAML boundary rejects unsupported style fields and validates deferred refe
   );
 });
 
-test("compilation stores source and stable entries, and recompilation writes no changes", async () => {
+test("compilation stores source and stable entries, and recompilation writes no changes", async (t) => {
   const root = await mkdtemp(
       join(process.env.TMPDIR ?? tmpdir(), "figure-input-"),
     ),
     source = join(root, "input.yaml");
+  t.after(() => rm(root, { recursive: true, force: true }));
   const text = await readFile(
     new URL("./fixtures/figures/linear.yaml", import.meta.url),
     "utf8",
@@ -1147,7 +1150,7 @@ test("compilation stores source and stable entries, and recompilation writes no 
   );
 
   assert.equal(before[`sources/${id}.yaml`], text);
-  await run(process.execPath, args);
+  await saveFigureSource(source, root);
   assert.deepEqual(await scan(), before);
   const compounds = Object.entries(before).filter(([path]) =>
     path.startsWith("compounds/"),
@@ -1159,33 +1162,16 @@ test("compilation stores source and stable entries, and recompilation writes no 
     jsonPath = join(root, "library", yamlPath.replace(/\.yaml$/, ".json"));
   await writeFile(jsonPath, JSON.stringify(compound));
   await unlink(join(root, "library", yamlPath));
-  await run(process.execPath, args);
+  await saveFigureSource(source, root);
   const { readChemicalLibrary } =
     await import("../scripts/content/chemical-library.ts");
   const loaded = await readChemicalLibrary(root);
   assert.equal(loaded.entries[compound.id].kind, "compound");
 
   await writeFile(source, text.replace('above: "MeOH"', 'above: "EtOH"'));
-  assert.equal(
-    (await run(process.execPath, args)).stdout.trim().split("\n").at(-1),
-    id,
-  );
+  assert.equal((await saveFigureSource(source, root)).reference.ref, id);
   const saved = join(root, "library", "sources", id + ".yaml");
-  assert.equal(
-    (
-      await run(process.execPath, [
-        "scripts/figure-compile.ts",
-        "--source",
-        saved,
-        "--library",
-        root,
-      ])
-    ).stdout
-      .trim()
-      .split("\n")
-      .at(-1),
-    id,
-  );
+  assert.equal((await saveFigureSource(saved, root)).reference.ref, id);
 });
 
 test("compiled linear routes draw their connected intermediates once", async () => {

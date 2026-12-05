@@ -3,7 +3,6 @@ import assert from "node:assert/strict";
 import { cp, mkdtemp, readFile, writeFile, rm } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { tmpdir } from "node:os";
-import { execFileSync } from "node:child_process";
 import { readUnit } from "../scripts/content/content-files.ts";
 import { moleculeToolkit } from "../shared/molecule-toolkit.ts";
 import {
@@ -21,36 +20,14 @@ test("topic structure slots resolve compound variants while preserving indexed i
     join(root, "sites/minimal"),
     { recursive: true },
   );
-  const c = prepareCompound(await moleculeToolkit(), {
+  const toolkit = await moleculeToolkit();
+  const c = prepareCompound(toolkit, {
     id: "cmp_example",
     title: "Stored structure",
     smiles: "CCO",
     sources: [{ source: "handbook", locator: "Example" }],
   });
-  const request = join(root, "variant.json"),
-    output = join(root, "prepared");
-  await writeFile(
-    request,
-    JSON.stringify({
-      compound: c,
-      variant: "input",
-      inputSmiles: "OCC",
-      abbreviations: [],
-    }),
-  );
-  execFileSync(process.execPath, [
-    "scripts/figure-render.ts",
-    "--library",
-    root,
-    "--prepare",
-    request,
-    "--out",
-    output,
-  ]);
-  const prepared = JSON.parse(
-    await readFile(join(output, `${c.id}.json`), "utf8"),
-  );
-  c.variants = prepared.variants;
+  c.variants = { input: prepareInputVariant(toolkit, c, "OCC", []) };
   const file = join(root, "sites/minimal/content.json");
   const topic = JSON.parse(await readFile(file, "utf8"));
   topic.chapters[0].blocks = [

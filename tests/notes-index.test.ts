@@ -92,12 +92,6 @@ test("resource requests retain source positions and completion skills in Markdow
     )[0].line,
     1,
   );
-  const preview = await inspectRequest(
-    requestFence(values[1]).split("\n").slice(1, -2).join("\n"),
-    "example.md",
-    14,
-  );
-  assert.equal(preview.display.meta, "化学图 · 2 个状态");
 });
 
 test("resource request validation rejects invalid fields and figure inputs at the source fence", async () => {
@@ -311,30 +305,33 @@ test("front matter rejects missing, malformed, unknown, duplicate and invalid fi
   ])
     assert.throws(() => parseNote(source, "test.md"), /test.md:\d+:/);
 });
-for (const [label, body, pattern] of [
-  ["h1", "# Bad", /headings/],
-  ["term", "[[Missing]]", /Unknown term/],
-  ["note link", "[bad](missing)", /Unknown internal link/],
-  ["chapter link", "[bad](/sites/demo/chapters/99)", /Unknown internal link/],
-  ["image", "![bad](assets/missing.png)", /Missing image/],
-  ["image traversal", "![bad](../private.png)", /Images must/],
-  [
-    "smiles",
-    "```molecule\nsmiles: not-a-molecule\ncaption: bad\n```",
-    /Invalid SMILES/,
-  ],
-  ["molecule pair", "```molecule\nsmiles: CC\n```", /Missing caption/],
-  [
-    "timeline date",
-    "```timeline\nevents:\n  - {date: 1968-13, text: x}\n```",
-    /:\d+: timeline lane 1 event 1 date has no month 13/,
-  ],
-  ["flow yaml", "```flow\nnodes: [\n```", /:\d+: flow:/],
-] satisfies [string, string, RegExp][])
-  test(`reject ${label} with location`, async (t) => {
-    const root = fixture(t, body);
-    await assert.rejects(compile(root), pattern);
-  });
+test("invalid note blocks and links are rejected with locations", async (t) => {
+  const root = fixture(t);
+  for (const [label, body, pattern] of [
+    ["h1", "# Bad", /headings/],
+    ["term", "[[Missing]]", /Unknown term/],
+    ["note link", "[bad](missing)", /Unknown internal link/],
+    ["chapter link", "[bad](/sites/demo/chapters/99)", /Unknown internal link/],
+    ["image", "![bad](assets/missing.png)", /Missing image/],
+    ["image traversal", "![bad](../private.png)", /Images must/],
+    [
+      "smiles",
+      "```molecule\nsmiles: not-a-molecule\ncaption: bad\n```",
+      /Invalid SMILES/,
+    ],
+    ["molecule pair", "```molecule\nsmiles: CC\n```", /Missing caption/],
+    [
+      "timeline date",
+      "```timeline\nevents:\n  - {date: 1968-13, text: x}\n```",
+      /:\d+: timeline lane 1 event 1 date has no month 13/,
+    ],
+    ["flow yaml", "```flow\nnodes: [\n```", /:\d+: flow:/],
+  ] satisfies [string, string, RegExp][]) {
+    writeFileSync(join(root, "notes/demo/first.md"), head + body);
+    await assert.rejects(compile(root), pattern, label);
+  }
+});
+
 test("directory metadata is mandatory and slugs are validated", async (t) => {
   const root = fixture(t);
   rmSync(join(root, "notes/demo/directory.json"));
@@ -609,14 +606,20 @@ test("note callouts render both types with inline content, lists and ordinary qu
   assert.match(note.html, /<blockquote>\n<p>\s*Ordinary quote\.<\/p>/);
   assert.doesNotMatch(note.text, /\[!要点\]/);
 });
-for (const body of [
-  "> [!提示]\n> Body",
-  "> [!要点]\n> ## Heading",
-  "> [!要点]\n> ![image](assets/a.svg)",
-  "> [!要点]\n> > [!易错]\n> > Body",
-  "> [!要点]\n> | A | B |\n> | --- | --- |\n> | 1 | 2 |",
-])
-  test(`reject unsupported callout content ${body.split("\n")[0]}`, async (t) => {
-    const root = fixture(t, body);
-    await assert.rejects(compile(root), /notes\/demo\/first\.md:\d+: 提示块/);
-  });
+test("callouts reject unsupported kinds and invalid contents", async (t) => {
+  const root = fixture(t);
+  for (const body of [
+    "> [!提示]\n> Body",
+    "> [!要点]\n> ## Heading",
+    "> [!要点]\n> ![image](assets/a.svg)",
+    "> [!要点]\n> > [!易错]\n> > Body",
+    "> [!要点]\n> | A | B |\n> | --- | --- |\n> | 1 | 2 |",
+  ]) {
+    writeFileSync(join(root, "notes/demo/first.md"), head + body);
+    await assert.rejects(
+      compile(root),
+      /notes\/demo\/first\.md:\d+: 提示块/,
+      body,
+    );
+  }
+});

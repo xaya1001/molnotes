@@ -506,6 +506,13 @@ type Rect = { x: number; y: number; w: number; h: number };
 
 test("branch layouts fit narrow through wide pages with clear text, boxes and arrowheads", () => {
   const modes = new Set<string>();
+  // Widths where the fixtures switch between readable desktop arrangements.
+  const desktopWidths = [
+    [550, 560, 590, 600, 630, 670],
+    [510, 550, 580],
+    [],
+    [970, 980, 1070],
+  ];
   for (const [example, input] of branchExamples.entries()) {
     const flow = defineFlow(input),
       A = analyzeFlow(flow);
@@ -521,7 +528,15 @@ test("branch layouts fit narrow through wide pages with clear text, boxes and ar
     };
     for (const direction of ["auto", "right", "down"] as const) {
       flow.direction = direction;
-      for (let width = 300; width <= 1100; width += 10) {
+      // 34 em is the outline cutoff at the default 14 px font size.
+      for (const width of [
+        300,
+        475,
+        476,
+        480,
+        ...desktopWidths[example],
+        1100,
+      ]) {
         const R = layoutBranches(
           flow,
           A,

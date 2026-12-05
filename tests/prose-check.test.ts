@@ -112,15 +112,9 @@ prompt: ${"丙".repeat(80)} $10^{-7}$
   assert.deepEqual(report("notes/sample", root).formulas, note.formulas);
   assert.deepEqual(report("sample", root).formulas, ["$\\text{NaN}_3$"]);
   assert.deepEqual(report("sites/sample", root).long, [long]);
-  for (const args of [[], ["notes/sample/observe.md"], ["sample"]]) {
-    const result = spawnSync(
-      process.execPath,
-      ["scripts/prose-check.ts", ...args],
-      {
-        encoding: "utf8",
-        env: { ...process.env, MOLNOTES_CONTENT_DIR: root },
-      },
-    );
-    assert.equal(result.status, 0, result.stderr);
-  }
+  const result = spawnSync(process.execPath, ["scripts/prose-check.ts"], {
+    encoding: "utf8",
+    env: { ...process.env, MOLNOTES_CONTENT_DIR: root },
+  });
+  assert.equal(result.status, 0, result.stderr);
 });

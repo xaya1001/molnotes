@@ -6,6 +6,8 @@ import { loadFigureFonts } from "../scripts/figure-fonts.ts";
 import { loadFigureStyle } from "../scripts/figure-route.ts";
 import { moleculeToolkit } from "../shared/molecule-toolkit.ts";
 import { geometrySvg } from "../src/ui/library/geometry-tree.ts";
+import { walkGeometry } from "../src/ui/library/geometry-walk.ts";
+import { transformBox, unionBoxes } from "../src/ui/library/geometry-math.ts";
 import { diagnoseFigure } from "../scripts/figure-diagnostics.ts";
 import { validateFigureInput } from "../scripts/figure-input.ts";
 import { figureGeometryDiagnostics } from "../src/ui/library/geometry-diagnostics.ts";
@@ -24,11 +26,11 @@ const model = {
     },
   },
 };
-const options = async () => ({
+const options = {
   toolkit: await moleculeToolkit(),
   fonts: await loadFigureFonts(),
   style: await loadFigureStyle(),
-});
+};
 
 test("Markush formula compiles a stable entry, merges equal definitions and outlines fragment structures", async () => {
   const compiled = await compileFigure(model, {}, "neutral");
@@ -36,13 +38,13 @@ test("Markush formula compiles a stable entry, merges equal definitions and outl
   const geometry = await prepareFigure(
     compiled.entries,
     compiled.reference,
-    await options(),
+    options,
   );
   const svg = geometrySvg(geometry);
   assert.ok(svg.includes('data-text="R1 / R2"'));
   assert.equal((svg.match(/data-text="methyl"/g) ?? []).length, 1);
   assert.ok(!svg.includes("<text"));
-  assert.deepEqual(diagnoseFigure(geometry, (await options()).style), []);
+  assert.deepEqual(diagnoseFigure(geometry, options.style), []);
   assert.equal(
     (
       await compileFigure(
@@ -67,8 +69,11 @@ test("variable substituents on the same ring use distinct hanging bonds", async 
       },
     },
   });
-  const opts = await options(),
-    geometry = await prepareFigure(compiled.entries, compiled.reference, opts);
+  const geometry = await prepareFigure(
+    compiled.entries,
+    compiled.reference,
+    options,
+  );
   const bonds: string[] = [];
   function visit(n: typeof geometry.root) {
     if (n.kind === "path" && n.attributes["data-floating-bond"])
@@ -78,7 +83,7 @@ test("variable substituents on the same ring use distinct hanging bonds", async 
   visit(geometry.root);
   assert.equal(bonds.length, 2);
   assert.equal(new Set(bonds).size, 2);
-  assert.deepEqual(diagnoseFigure(geometry, opts.style), []);
+  assert.deepEqual(diagnoseFigure(geometry, options.style), []);
 });
 
 test("coverage maps preserve zero, positive and absent per-source coverage", async () => {
@@ -101,11 +106,14 @@ test("coverage maps preserve zero, positive and absent per-source coverage", asy
       { parts: ["R¹ = halo", "R² = ethyl"], note: "Structure comparison" },
     ],
   });
-  const opts = await options(),
-    geometry = await prepareFigure(compiled.entries, compiled.reference, opts);
-  assert.deepEqual(diagnoseFigure(geometry, opts.style), []);
+  const geometry = await prepareFigure(
+    compiled.entries,
+    compiled.reference,
+    options,
+  );
+  assert.deepEqual(diagnoseFigure(geometry, options.style), []);
   assert.deepEqual(
-    figureGeometryDiagnostics(geometry, opts.style, geometry.minimumScale),
+    figureGeometryDiagnostics(geometry, options.style, geometry.minimumScale),
     [],
   );
   const states = new Map<string, unknown>();
@@ -171,21 +179,23 @@ test("repeat groups retain core identity and joined unit geometry", async () => 
       },
     },
   });
-  const opts = await options(),
-    geometry = await prepareFigure(compiled.entries, compiled.reference, opts);
+  const geometry = await prepareFigure(
+    compiled.entries,
+    compiled.reference,
+    options,
+  );
   const svg = geometrySvg(geometry);
   assert.ok(svg.includes("data-repeat-bracket"));
-  assert.deepEqual(diagnoseFigure(geometry, opts.style), []);
+  assert.deepEqual(diagnoseFigure(geometry, options.style), []);
 });
 
 test("Markush core scale enlarges bonds while retaining label size", async () => {
-  const { walkGeometry } = await import("../src/ui/library/geometry-walk.ts");
   const measure = async (scale: number) => {
     const compiled = await compileFigure({ ...model, scale });
     const geometry = await prepareFigure(
       compiled.entries,
       compiled.reference,
-      await options(),
+      options,
     );
     let bonds: number[] = [],
       labels: number[] = [];
@@ -213,11 +223,12 @@ test("Markush core scale enlarges bonds while retaining label size", async () =>
 });
 
 test("coverage leaders end beside the visible R label", async () => {
-  const { walkGeometry } = await import("../src/ui/library/geometry-walk.ts");
-  const { transformBox } = await import("../src/ui/library/geometry-math.ts");
   const compiled = await compileFigure({ ...model, view: "map" });
-  const opts = await options(),
-    geometry = await prepareFigure(compiled.entries, compiled.reference, opts);
+  const geometry = await prepareFigure(
+    compiled.entries,
+    compiled.reference,
+    options,
+  );
   const labelParts = new Map<
       string,
       { x: number; y: number; width: number; height: number }[]
@@ -237,7 +248,6 @@ test("coverage leaders end beside the visible R label", async () => {
     }
   });
   assert.equal(ends.length, 2);
-  const { unionBoxes } = await import("../src/ui/library/geometry-math.ts");
   const labels = [...labelParts.values()].map((bs) => unionBoxes(bs)!);
   for (const p of ends)
     assert.ok(
@@ -253,7 +263,6 @@ test("coverage leaders end beside the visible R label", async () => {
 });
 
 test("linked R labels draw separate readable labels joined by a bond", async () => {
-  const { walkGeometry } = await import("../src/ui/library/geometry-walk.ts");
   const compiled = await compileFigure({
     kind: "markush",
     core: "c1ccccc1[*:1]",
@@ -262,7 +271,7 @@ test("linked R labels draw separate readable labels joined by a bond", async () 
   const geometry = await prepareFigure(
     compiled.entries,
     compiled.reference,
-    await options(),
+    options,
   );
   const nodes: (typeof geometry.root)[] = [];
   walkGeometry(geometry.root, (n) => nodes.push(n));
@@ -278,14 +287,13 @@ test("linked R labels draw separate readable labels joined by a bond", async () 
 });
 
 test("single methylene repeats use a compact formula while larger repeats retain brackets", async () => {
-  const { walkGeometry } = await import("../src/ui/library/geometry-walk.ts");
   const render = async (core: string) => {
     const c = await compileFigure({
       kind: "markush",
       core,
       groups: { 1: { label: "R¹", alternatives: [{ label: "H" }] } },
     });
-    const g = await prepareFigure(c.entries, c.reference, await options());
+    const g = await prepareFigure(c.entries, c.reference, options);
     const nodes: (typeof g.root)[] = [];
     walkGeometry(g.root, (n) => nodes.push(n));
     return nodes;

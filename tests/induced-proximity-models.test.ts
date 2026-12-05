@@ -124,16 +124,17 @@ test("the PK/PD prediction in c15 quotes the model: the protein bottoms at 8.5 %
   close(at(proteinCurve, 48), 75.4, 0.1);
 });
 
-const fixture = (): typeof FixtureFixture & TopicContent =>
-  JSON.parse(
-    readFileSync(
-      new URL(
-        "./fixtures/content/sites/instruments/content.json",
-        import.meta.url,
-      ),
-      "utf8",
+const baseFixture = JSON.parse(
+  readFileSync(
+    new URL(
+      "./fixtures/content/sites/instruments/content.json",
+      import.meta.url,
     ),
-  );
+    "utf8",
+  ),
+);
+const fixture = (): typeof FixtureFixture & TopicContent =>
+  structuredClone(baseFixture);
 const defaults = (id: string, data: unknown) =>
   Object.fromEntries(
     modelInputs(labModels[id], data).map((i) => [i.id, i.default]),

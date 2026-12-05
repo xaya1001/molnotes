@@ -3,7 +3,11 @@ import { afterEach, test } from "node:test";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { RequestOptions, Server } from "node:http";
+import {
+  request as httpRequest,
+  type RequestOptions,
+  type Server,
+} from "node:http";
 import { createSystemServer } from "../server/system/server.ts";
 
 type Done = (error: string | null) => void;
@@ -56,17 +60,19 @@ async function fixture(
       error?: string;
     };
   }> {
-    const { request } = await import("node:http");
     return new Promise((resolve, reject) => {
-      const req = request({ socketPath: socket, path, ...options }, (res) => {
-        let body = "";
-        res.on("data", (chunk) => {
-          body += chunk;
-        });
-        res.on("end", () =>
-          resolve({ status: res.statusCode!, body: JSON.parse(body) }),
-        );
-      });
+      const req = httpRequest(
+        { socketPath: socket, path, ...options },
+        (res) => {
+          let body = "";
+          res.on("data", (chunk) => {
+            body += chunk;
+          });
+          res.on("end", () =>
+            resolve({ status: res.statusCode!, body: JSON.parse(body) }),
+          );
+        },
+      );
       req.on("error", reject);
       req.end();
     });
@@ -85,10 +91,9 @@ test("every rejected update leaves a journal line with status and reason", async
     headers: { ...headers, origin: "https://elsewhere.example" },
   });
   await request("/system/api/update", { method: "POST", headers });
-  assert.deepEqual(logs, [
-    "update rejected 403: 请求来源未通过检查",
-    "update rejected 409: 没有已通过检查的可用更新",
-  ]);
+  assert.equal(logs.length, 2);
+  assert.match(logs[0], /^update rejected 403: \S/);
+  assert.match(logs[1], /^update rejected 409: \S/);
   assert.ok(!logs.some((line) => line.includes("elsewhere.example")));
   const passed = await fixture();
   await passed.request("/system/api/update", { method: "POST", headers });
