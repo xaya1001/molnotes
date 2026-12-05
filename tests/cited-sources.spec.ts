@@ -49,7 +49,7 @@ test("a note citation opens its pages with one neighbour each side and the marke
   await expect(viewer(page)).toBeHidden();
 });
 
-test("an archived page citation shows the cleaned article with its original link and date", async ({
+test("archived web and EPUB citations open clean articles at the cited locations", async ({
   page,
 }) => {
   await page.goto("/notes/cited-reading/sources");
@@ -69,13 +69,8 @@ test("an archived page citation shows the cleaned article with its original link
   ).toHaveAttribute("href", "https://example.org/lesson-1");
   await expect(viewer(page)).toContainText("2026-10-01");
   await expect(viewer(page)).not.toContainText("chapter-1.html");
-});
-
-test("an epub citation shows its chapter and opens at the cited section", async ({
-  page,
-}) => {
-  await page.goto("/notes/cited-reading/sources");
-  await page.locator("summary", { hasText: "资料来源" }).click();
+  await viewer(page).getByRole("button", { name: "关闭原文" }).click();
+  await expect(viewer(page)).toBeHidden();
   await page.getByRole("button", { name: "细节一节" }).click();
   await expect(viewer(page).getByRole("heading", { level: 2 })).toHaveText(
     "样本读本",
@@ -83,7 +78,6 @@ test("an epub citation shows its chapter and opens at the cited section", async 
   await expect(viewer(page).locator(".cited-location")).toContainText(
     "第 2 章 通路",
   );
-  const article = viewer(page).locator("article");
   const section = article.locator('[data-section~="2"]');
   await expect(section).toHaveClass(/cited-target/);
   await expect(section).toBeInViewport();

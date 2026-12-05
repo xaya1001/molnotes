@@ -1,7 +1,8 @@
 import { RECORD_VERSION } from "../src/contracts/records.ts";
 import { putRecords } from "./helpers/records.ts";
 import { test, expect } from "./helpers/test.ts";
-test.describe.configure({ mode: "serial" });
+// Each Playwright worker owns a separate record store.
+test.describe.configure({ mode: "parallel" });
 test.beforeEach(async ({ request }) => {
   await putRecords(request, "/api/records/topics/sample", {
     data: {
@@ -261,9 +262,6 @@ test("open response saves can be retried and the server rejects invalid entries"
 test("answered English and Chinese problems and review fit reading viewports", async ({
   page,
 }) => {
-  const { mkdir } = await import("node:fs/promises");
-  const output = process.env.MOLNOTES_VISUAL_DIR;
-  if (output) await mkdir(output, { recursive: true });
   await page.goto("/practice/sample/next");
   for (const id of ["compare-zh", "compare-en"]) {
     const problem = page.getByTestId(`problem-${id}`);
@@ -287,9 +285,9 @@ test("answered English and Chinese problems and review fit reading viewports", a
       { intervals: [100] },
     )
     .toBe(2);
-  for (const [label, width, height] of [
-    ["desktop", 1366, 900],
-    ["mobile", 390, 844],
+  for (const [width, height] of [
+    [1366, 900],
+    [390, 844],
   ] as const) {
     await page.setViewportSize({ width, height });
     for (const id of ["compare-zh", "compare-en"]) {
@@ -306,18 +304,14 @@ test("answered English and Chinese problems and review fit reading viewports", a
           () => document.documentElement.scrollWidth <= innerWidth,
         ),
       ).toBe(true);
-      if (output)
-        await page.screenshot({ path: `${output}/${label}-${id}-prompt.png` });
       await problem.locator(".problem-rating").scrollIntoViewIfNeeded();
-      if (output)
-        await page.screenshot({ path: `${output}/${label}-${id}-answer.png` });
     }
   }
   await page.goto("/review/");
   await expect(page.locator(".mistake")).toHaveCount(2);
-  for (const [label, width, height] of [
-    ["desktop", 1366, 900],
-    ["mobile", 390, 844],
+  for (const [width, height] of [
+    [1366, 900],
+    [390, 844],
   ] as const) {
     await page.setViewportSize({ width, height });
     await page.locator("#mistakes-title").scrollIntoViewIfNeeded();
@@ -326,13 +320,9 @@ test("answered English and Chinese problems and review fit reading viewports", a
         () => document.documentElement.scrollWidth <= innerWidth,
       ),
     ).toBe(true);
-    if (output)
-      await page.screenshot({ path: `${output}/${label}-review.png` });
     await page
       .getByTestId("mistake-problem-compare-en")
       .scrollIntoViewIfNeeded();
-    if (output)
-      await page.screenshot({ path: `${output}/${label}-review-en.png` });
   }
 });
 
@@ -451,21 +441,6 @@ test("two tabs retain same-field input and explicitly resolve without losing unr
   await second.fill("second tab unsaved");
   await expect(other.getByRole("alert")).toBeVisible();
   await expect(second).toHaveValue("second tab unsaved");
-  if (process.env.MOLNOTES_VISUAL_DIR) {
-    const { mkdir } = await import("node:fs/promises");
-    await mkdir(process.env.MOLNOTES_VISUAL_DIR, { recursive: true });
-    for (const [label, width, height] of [
-      ["desktop", 1366, 900],
-      ["mobile", 390, 844],
-    ] as const) {
-      await other.setViewportSize({ width, height });
-      await other.getByRole("alert").scrollIntoViewIfNeeded();
-      await other.screenshot({
-        path: `${process.env.MOLNOTES_VISUAL_DIR}/${label}-topic-conflict.png`,
-      });
-    }
-  }
-
   const latest = await (await page.request.get(endpoint)).json();
   await putRecords(page.request, endpoint, {
     data: { ...latest, bookmarks: ["next"] },
