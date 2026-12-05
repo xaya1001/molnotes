@@ -64,7 +64,7 @@ function attachClient(worker: Worker): ChemicalConnection {
   port1.unref();
   return { port: port1, flag };
 }
-export async function chemicalConnection(): Promise<ChemicalConnection> {
+async function chemicalConnection(): Promise<ChemicalConnection> {
   if (!owner) {
     const spawned = spawnChemicalWorker();
     owner = spawned.worker;

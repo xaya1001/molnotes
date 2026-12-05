@@ -1,8 +1,8 @@
 import { depictSeries } from "../figure-depiction.ts";
 import { createHash } from "node:crypto";
 import { isObject } from "../../shared/json.ts";
-import { resolveData } from "../../shared/topic-blocks.ts";
-import { moleculeToolkit } from "../../shared/molecule-toolkit.ts";
+import { resolveData } from "../../shared/topic-runtime.ts";
+import { moleculeToolkit } from "../molecule-toolkit.ts";
 import {
   graphSignature,
   openMolecule,

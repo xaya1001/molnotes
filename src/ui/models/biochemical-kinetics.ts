@@ -1,34 +1,31 @@
+import { isFiniteNumber } from "../../../shared/json.ts";
 import {
-  isFiniteNumber,
-  isInteger,
-  type JsonObject,
-} from "../../../shared/json.ts";
-import type { AtpData, PanelData, EliminationData } from "./data.ts";
-import { lab, type LabEntry } from "./model.ts";
+  absoluteHalfLoss,
+  apparentKi,
+  competitiveIC50,
+  degradation,
+  engagement,
+  kobs,
+  occupancy,
+  proteinAt,
+  residence,
+} from "./kinetics.ts";
+import { lab, labWithData, rangeInput, type LabEntry } from "./model.ts";
+
+export {
+  absoluteHalfLoss,
+  apparentKi,
+  degradation,
+  engagement,
+  engagement as inactivated,
+  kobs,
+  kobs as inactivationRate,
+  occupancy,
+  proteinAt,
+  residence,
+};
+
 /** Protein degradation teaching models. Time h; rate h^-1; concentration nM; protein %. */
-import type { LabInput } from "./model.ts";
-export function degradation(dmax: number, halfMax: number, drug: number) {
-  return (dmax * drug) / (halfMax + drug);
-}
-export function absoluteHalfLoss(dmax: number, halfMax: number) {
-  return dmax > 50 ? (halfMax * 50) / (dmax - 50) : null;
-}
-export function proteinAt(
-  time: number,
-  halfLife: number,
-  kdeg: number,
-  washout: number,
-) {
-  const basal = Math.LN2 / halfLife;
-  const steady = basal / (basal + kdeg);
-  const atWashout = steady + (1 - steady) * Math.exp(-(basal + kdeg) * washout);
-  return (
-    100 *
-    (time <= washout
-      ? steady + (1 - steady) * Math.exp(-(basal + kdeg) * time)
-      : 1 + (atWashout - 1) * Math.exp(-basal * (time - washout)))
-  );
-}
 const proteinTurnover = lab({
   inputs: [
     {
@@ -134,10 +131,6 @@ const proteinLossCurve = lab({
 /** Two-state RAS teaching model; rates min^-1, no synthesis or feedback. */
 export const rasSteady = (exchange: number, hydrolysis: number) =>
   exchange + hydrolysis === 0 ? 0 : exchange / (exchange + hydrolysis);
-export const kobs = (inhibitor: number, ki: number, kinact: number) =>
-  (kinact * inhibitor) / (ki + inhibitor);
-export const engagement = (rate: number, minutes: number) =>
-  -Math.expm1(-rate * minutes);
 export const lowConcentrationRate = (efficiency: number, inhibitor: number) =>
   efficiency * inhibitor * 1e-6 * 60;
 const gtpaseSteadyState = lab({
@@ -275,14 +268,6 @@ const covalentEngagement = lab({
   },
 });
 
-/**
- * Apparent inhibition constant of a reversible ATP-competitive inhibitor,
- * Ki,app = Ki (1 + [ATP]/Km). Ki and the result in nM, ATP and Km in µM.
- * Assumes equilibrium competition; no covalent loss, membrane crossing or turnover.
- */
-export function apparentKi(kiNm: number, atpUm: number, kmUm: number) {
-  return kiNm * (1 + atpUm / kmUm);
-}
 /** Apparent panel ratio; both entries must be from the same endpoint/unit. */
 export function panelRatio(wildType: number, mutant: number) {
   return wildType / mutant;
@@ -301,85 +286,7 @@ export function atpLabel(atpUm: number) {
   return atpUm >= 1000 ? `${atpUm / 1000} mM` : `${atpUm} µM`;
 }
 
-const atpCompetition = lab<AtpData>({
-  validateData(data): asserts data is AtpData {
-    requireCase(caseObject(data), "ATP experiment");
-    const lists: Partial<Pick<AtpData, "variants" | "inhibitors">> = {};
-    for (const key of ["variants", "inhibitors"] as const) {
-      const values = data[key];
-      requireCase(
-        Array.isArray(values) && values.length > 0 && values.every(caseText),
-        key,
-      );
-      requireCase(new Set(values).size === values.length, key);
-      lists[key] = values;
-    }
-    requireCase(
-      caseObject(data.inhibitorLabels) &&
-        caseObject(data.kd) &&
-        caseObject(data.km),
-      "ATP datasets",
-    );
-    for (const inhibitor of lists.inhibitors!) {
-      requireCase(
-        caseText(data.inhibitorLabels[inhibitor]) &&
-          caseObject(data.kd[inhibitor]),
-        "inhibitor",
-      );
-      for (const variant of lists.variants!) {
-        for (const value of [data.kd[inhibitor][variant], data.km[variant]]) {
-          requireCase(
-            caseObject(value) &&
-              isFiniteNumber(value.value) &&
-              value.value > 0 &&
-              isFiniteNumber(value.sd) &&
-              value.sd >= 0,
-            "measurement",
-          );
-        }
-      }
-    }
-    for (const key of ["atpSteps", "comparisonAtp"])
-      requireCase(
-        Array.isArray(data[key]) &&
-          data[key].length > 0 &&
-          data[key].every((v) => isFiniteNumber(v) && v >= 0),
-        key,
-      );
-    requireCase(
-      isInteger(data.defaultStep) &&
-        data.defaultStep >= 0 &&
-        data.defaultStep < (data.atpSteps as number[]).length,
-      "defaultStep",
-    );
-    requireCase(caseObject(data.roles), "roles");
-    const roles = data.roles;
-    for (const role of ["reference", "numerator", "denominator"])
-      requireCase(
-        lists.variants!.some((value) => value === roles[role]),
-        role,
-      );
-    requireCase(
-      data.roles.numerator !== data.roles.denominator,
-      "comparison roles",
-    );
-    for (const key of [
-      "parameterCaption",
-      "comparisonCaption",
-      "referenceWarning",
-    ])
-      requireCase(caseText(data[key]), key);
-    for (const [key, count] of [
-      ["parameterColumns", 5],
-      ["comparisonColumns", 4],
-    ])
-      requireCase(
-        Array.isArray(data[key]) &&
-          data[key].length === count &&
-          data[key].every(caseText),
-        key,
-      );
-  },
+const atpCompetition = labWithData("atp", {
   inputs: (data) => [
     {
       id: "inhibitor",
@@ -456,63 +363,7 @@ const atpCompetition = lab<AtpData>({
     };
   },
 });
-const caseText = (value: unknown): value is string =>
-  typeof value === "string" && value.trim().length > 0;
-const caseObject = (value: unknown): value is JsonObject =>
-  value !== null && typeof value === "object" && !Array.isArray(value);
-function requireCase(condition: unknown, field: unknown): asserts condition {
-  if (!condition) throw new Error(`模型数据 ${field} 无效`);
-}
-
-const assayPanel = lab<PanelData>({
-  validateData(data): asserts data is PanelData {
-    requireCase(caseObject(data), "panel");
-    requireCase(caseText(data.caption), "caption");
-    requireCase(
-      Array.isArray(data.endpoints) && data.endpoints.length > 0,
-      "endpoints",
-    );
-    const ids = new Set();
-    for (const endpoint of data.endpoints) {
-      requireCase(
-        caseObject(endpoint) &&
-          caseText(endpoint.value) &&
-          caseText(endpoint.label),
-        "endpoint",
-      );
-      requireCase(!ids.has(endpoint.value), "endpoint.value");
-      ids.add(endpoint.value);
-      requireCase(
-        Array.isArray(endpoint.columns) &&
-          endpoint.columns.length >= 3 &&
-          endpoint.columns.every(caseText),
-        "endpoint.columns",
-      );
-    }
-    requireCase(caseObject(data.ratio), "ratio");
-    requireCase(Array.isArray(data.rows) && data.rows.length > 0, "rows");
-    for (const row of data.rows) {
-      requireCase(caseObject(row) && caseText(row.name), "row.name");
-      for (const endpoint of data.endpoints) {
-        const values = row[endpoint.value];
-        requireCase(
-          Array.isArray(values) &&
-            values.length === endpoint.columns.length - 2 &&
-            values.every((v) => isFiniteNumber(v) && v >= 0),
-          "row.values",
-        );
-        for (const index of [data.ratio.numerator, data.ratio.denominator])
-          requireCase(
-            isInteger(index) && index >= 0 && index < values.length,
-            "ratio index",
-          );
-        requireCase(
-          values[data.ratio.denominator as number] > 0,
-          "ratio denominator",
-        );
-      }
-    }
-  },
+const assayPanel = labWithData("assayPanel", {
   inputs: (data) => [
     {
       id: "endpoint",
@@ -575,30 +426,7 @@ export function eliminationCurve(halfLifeHours: number, horizonHours = 168) {
     .sort((a, b) => a - b)
     .map((t) => [t, remainingPercent(t, halfLifeHours)]);
 }
-const firstOrderElimination = lab<EliminationData>({
-  validateData(data): asserts data is EliminationData {
-    requireCase(
-      caseObject(data) &&
-        Array.isArray(data.presets) &&
-        data.presets.length > 0,
-      "presets",
-    );
-    for (const preset of data.presets) {
-      requireCase(
-        caseObject(preset) && caseText(preset.name) && caseText(preset.label),
-        "preset",
-      );
-      requireCase(
-        isFiniteNumber(preset.halfLife) && preset.halfLife > 0,
-        "preset.halfLife",
-      );
-      requireCase(
-        caseText(preset.source) ||
-          (isInteger(preset.source) && preset.source > 0),
-        "preset.source",
-      );
-    }
-  },
+const firstOrderElimination = labWithData("elimination", {
   inputs: (data) => [
     {
       id: "selected",
@@ -733,10 +561,6 @@ export function neutralFraction(pH: number, pKa: number, kind: string) {
   const f = protonated(pH, pKa);
   return kind === "acid" ? f : 1 - f;
 }
-/** Free ligand and Kd in nM; Kd > 0; reversible 1:1 equilibrium. */
-export function occupancy(ligand: number, kd: number) {
-  return ligand / (kd + ligand);
-}
 /** kon in M^-1 s^-1; Kd in nM; returns koff in s^-1. */
 export function offRate(kd: number, kon: number) {
   return kd * 1e-9 * kon;
@@ -800,26 +624,9 @@ export function copiesToNm(copies: number, volumePl: number) {
 export function koffFromHalfLife(halfLife: number) {
   return Math.LN2 / halfLife;
 }
-/** Mean waiting time before a bound ligand leaves, s; koff in s^-1. */
-export function residenceTime(koff: number) {
-  return 1 / koff;
-}
 /** Fraction of the complex that has dissociated after `time` s with no rebinding. */
 export function dissociated(time: number, halfLife: number) {
   return 1 - 2 ** (-time / halfLife);
-}
-/**
- * Two-step binding E+I <-> EI <-> EI* (Copeland, Pompliano & Meek 2006, eq. 3):
- * k1 in M^-1 s^-1, k2..k4 in s^-1. Ki and Ki* in nM, koff in s^-1, t1/2 in s.
- */
-export function twoStep(k1: number, k2: number, k3: number, k4: number) {
-  const koff = (k2 * k4) / (k2 + k3 + k4);
-  return {
-    ki: (k2 / k1) * 1e9,
-    kiStar: ((k2 * k4) / (k1 * (k3 + k4))) * 1e9,
-    koff,
-    halfLife: koffFromHalfLife(koff),
-  };
 }
 /**
  * IC50 of a reversible inhibitor at [S]/Km, in the unit of ki, where ki is
@@ -828,28 +635,11 @@ export function twoStep(k1: number, k2: number, k3: number, k4: number) {
  * Uncompetitive inhibition has no IC50 without substrate: it grows without bound.
  */
 export function ic50(substrateOverKm: number, ki: number, mode: string) {
-  if (mode === "competitive") return ki * (1 + substrateOverKm);
+  if (mode === "competitive") return competitiveIC50(ki, substrateOverKm);
   if (mode === "noncompetitive") return ki;
   return substrateOverKm === 0 ? Infinity : ki * (1 + 1 / substrateOverKm);
 }
 
-const numberInput = (
-  id: string,
-  label: string,
-  min: number,
-  max: number,
-  step: number,
-  defaultValue: number,
-): LabInput => ({
-  id,
-  label,
-  kind: "number",
-  control: "range",
-  min,
-  max,
-  step,
-  default: defaultValue,
-});
 const bioScaleObjects: [string, number, string][] = [
   ["小分子", 1, "教学量级：约 1 nm"],
   ["球状蛋白", 5, "教学量级：约 5 nm"],
@@ -860,8 +650,8 @@ const bioScaleObjects: [string, number, string][] = [
 ];
 const bioScale = lab({
   inputs: [
-    numberInput("exponent", "log10(长度/nm)", 0, 5, 0.1, 3),
-    numberInput("copiesLog", "log10(蛋白拷贝数)", 3, 6, 0.1, 4),
+    rangeInput("exponent", "log10(长度/nm)", 0, 5, 0.1, 3),
+    rangeInput("copiesLog", "log10(蛋白拷贝数)", 3, 6, 0.1, 4),
   ],
   run({ exponent, copiesLog }: { exponent: number; copiesLog: number }) {
     const nearest = bioScaleObjects.reduce((a, b) =>
@@ -911,7 +701,7 @@ const bioIonization = lab({
         label: name + " · pKa " + pKa,
       })),
     },
-    numberInput("pH", "pH", 0, 14, 0.01, 7),
+    rangeInput("pH", "pH", 0, 14, 0.01, 7),
   ],
   run({ selected, pH }: { selected: number; pH: number }) {
     const [, pKa, kind] = bioSidechains[selected],
@@ -940,10 +730,10 @@ const bioIonization = lab({
 });
 const bioBinding = lab({
   inputs: [
-    numberInput("kd", "Kd（nM）", 1, 100, 1, 10),
-    numberInput("logL", "log10(L/nM)", -1, 4, 0.1, 1),
-    numberInput("logKon", "log10(kon)", 4, 7, 0.1, 6),
-    numberInput("time", "观察时间（s）", 0, 1000, 10, 100),
+    rangeInput("kd", "Kd（nM）", 1, 100, 1, 10),
+    rangeInput("logL", "log10(L/nM)", -1, 4, 0.1, 1),
+    rangeInput("logKon", "log10(kon)", 4, 7, 0.1, 6),
+    rangeInput("time", "观察时间（s）", 0, 1000, 10, 100),
   ],
   run({
     kd,
@@ -1008,11 +798,11 @@ const bioEnzyme = lab({
       default: "competitive",
       options: bioModes.map(([value, label]) => ({ value, label })),
     },
-    numberInput("substrate", "底物浓度 [S]（µM）", 0, 200, 1, 10),
-    numberInput("km", "Km（µM）", 1, 100, 1, 10),
-    numberInput("vmax", "Vmax（µM/min）", 10, 200, 1, 100),
-    numberInput("inhibitor", "抑制剂浓度 [I]（µM）", 0, 100, 1, 10),
-    numberInput("ki", "Ki（µM）", 1, 100, 1, 10),
+    rangeInput("substrate", "底物浓度 [S]（µM）", 0, 200, 1, 10),
+    rangeInput("km", "Km（µM）", 1, 100, 1, 10),
+    rangeInput("vmax", "Vmax（µM/min）", 10, 200, 1, 100),
+    rangeInput("inhibitor", "抑制剂浓度 [I]（µM）", 0, 100, 1, 10),
+    rangeInput("ki", "Ki（µM）", 1, 100, 1, 10),
   ],
   run({
     mode,
@@ -1125,9 +915,9 @@ const bioPermeability = lab({
         { value: "acid", label: "弱酸 HA / A⁻" },
       ],
     },
-    numberInput("pKa", "pKa", 2, 12, 0.1, 8),
-    numberInput("logP", "logP", -2, 6, 0.1, 2),
-    numberInput("pH", "环境 pH", 0, 14, 0.1, 7.4),
+    rangeInput("pKa", "pKa", 2, 12, 0.1, 8),
+    rangeInput("logP", "logP", -2, 6, 0.1, 2),
+    rangeInput("pH", "环境 pH", 0, 14, 0.1, 7.4),
   ],
   run({
     kind,
@@ -1195,9 +985,9 @@ export function tumorTgi(v0: number, k: number, t: number, effect: number) {
 
 const signalingRas = lab({
   inputs: [
-    numberInput("gef", "GEF 速率（min⁻¹）", 0, 1, 0.01, 0.3),
-    numberInput("gap", "GAP 速率（min⁻¹）", 0, 1, 0.01, 0.6),
-    numberInput("intrinsic", "固有水解速率（min⁻¹）", 0, 0.2, 0.01, 0.02),
+    rangeInput("gef", "GEF 速率（min⁻¹）", 0, 1, 0.01, 0.3),
+    rangeInput("gap", "GAP 速率（min⁻¹）", 0, 1, 0.01, 0.6),
+    rangeInput("intrinsic", "固有水解速率（min⁻¹）", 0, 0.2, 0.01, 0.02),
   ],
   run({
     gef,
@@ -1236,10 +1026,10 @@ const signalingRas = lab({
 });
 const signalingTumor = lab({
   inputs: [
-    numberInput("v0", "起始体积（mm³）", 50, 200, 10, 100),
-    numberInput("k", "对照增长率（day⁻¹）", 0, 0.12, 0.01, 0.08),
-    numberInput("effect", "效应（无单位）", 0, 1, 0.05, 0.5),
-    numberInput("day", "比较时间（天）", 0, 28, 1, 28),
+    rangeInput("v0", "起始体积（mm³）", 50, 200, 10, 100),
+    rangeInput("k", "对照增长率（day⁻¹）", 0, 0.12, 0.01, 0.08),
+    rangeInput("effect", "效应（无单位）", 0, 1, 0.05, 0.5),
+    rangeInput("day", "比较时间（天）", 0, 28, 1, 28),
   ],
   run({
     v0,
@@ -1286,31 +1076,15 @@ const signalingTumor = lab({
     };
   },
 });
-/** nM and minutes. Rapid equilibrium, excess inhibitor, constant free concentration. */
-export function inactivationRate(
-  concentration: number,
-  KI: number,
-  kinact: number,
-) {
-  return (kinact * concentration) / (KI + concentration);
-}
-/** No resynthesis or depletion; fraction inactivated from initially active protein. */
-export function inactivated(rate: number, minutes: number) {
-  return -Math.expm1(-rate * minutes);
-}
 /** After complete washout: no rebinding. For covalent protein, rate is turnover; reversible: koff. */
 export function remaining(initial: number, rate: number, minutes: number) {
   return initial * Math.exp(-rate * minutes);
 }
-export function residence(koff: number) {
-  return 1 / koff;
-}
-
 const covalentInactivation = lab({
   inputs: [
-    numberInput("concentration", "游离抑制剂 [I]（nM）", 0, 1000, 10, 100),
-    numberInput("KI", "KI（nM）", 10, 500, 10, 100),
-    numberInput("kinact", "kinact（min⁻¹）", 0.01, 0.3, 0.01, 0.1),
+    rangeInput("concentration", "游离抑制剂 [I]（nM）", 0, 1000, 10, 100),
+    rangeInput("KI", "KI（nM）", 10, 500, 10, 100),
+    rangeInput("kinact", "kinact（min⁻¹）", 0.01, 0.3, 0.01, 0.1),
   ],
   run({
     concentration,
@@ -1321,13 +1095,13 @@ const covalentInactivation = lab({
     KI: number;
     kinact: number;
   }) {
-    const rate = inactivationRate(concentration, KI, kinact);
+    const rate = kobs(concentration, KI, kinact);
     return {
       summary:
         "kobs=" +
         rate.toFixed(4) +
         " min⁻¹；60 min 失活 " +
-        (100 * inactivated(rate, 60)).toFixed(1) +
+        (100 * engagement(rate, 60)).toFixed(1) +
         "%。",
       charts: [
         {
@@ -1335,7 +1109,7 @@ const covalentInactivation = lab({
           yLabel: "失活 / %",
           points: Array.from({ length: 61 }, (_, x) => ({
             x,
-            y: 100 * inactivated(rate, x),
+            y: 100 * engagement(rate, x),
           })),
         },
       ],
@@ -1354,7 +1128,7 @@ const bindingDissociation = lab({
         { value: "covalent", label: "共价加合物随蛋白周转消退" },
       ],
     },
-    numberInput("koff", "koff（min⁻¹）", 0.01, 0.3, 0.01, 0.1),
+    rangeInput("koff", "koff（min⁻¹）", 0.01, 0.3, 0.01, 0.1),
   ],
   run({ mode, koff }: { mode: string; koff: number }) {
     const rate = mode === "reversible" ? koff : 0.005;

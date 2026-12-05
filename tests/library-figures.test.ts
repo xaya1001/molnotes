@@ -4,7 +4,7 @@ import { arrowAt } from "./helpers/figure-graph.ts";
 import { libraryFixture } from "./helpers/library-fixture.ts";
 import { prepareFigureViews } from "../scripts/content/figure-build.ts";
 import { prepareCompound } from "../shared/chemical-library/chemistry.ts";
-import { moleculeToolkit } from "../shared/molecule-toolkit.ts";
+import { moleculeToolkit } from "../scripts/molecule-toolkit.ts";
 import { figureViewKey } from "../shared/chemical-library/views.ts";
 
 test("published compound labels and reaction separators", async (t) => {

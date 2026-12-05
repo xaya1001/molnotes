@@ -14,8 +14,8 @@ import {
   blockSearchText,
   chapterExercises,
   chapterRoutePath,
-  validateTopicContent,
-} from "../shared/topic-content.ts";
+} from "../shared/topic-runtime.ts";
+import { validateTopicContent } from "../shared/topic-content.ts";
 
 // Content fixtures are plain JSON that the tests change freely, valid or not.
 function content(overrides = {}) {
@@ -1190,9 +1190,8 @@ test("the topic home cannot be used as a chapter path", () => {
   assert.throws(() => validateTopicContent(value), /cannot be \//);
 });
 
-test("panels group adjacent steps and select columns at their readable widths", async () => {
-  const { definePanels, panelGroups, panelColumns } =
-    await import("../shared/panels.ts");
+test("panels group adjacent steps that refer to the same figure", async () => {
+  const { definePanels, panelGroups } = await import("../shared/panels.ts");
   const items = [
     { title: "First", text: "Input", ref: "img_one" },
     { title: "Second", text: "Continue", ref: "img_one" },
@@ -1205,12 +1204,6 @@ test("panels group adjacent steps and select columns at their readable widths", 
     [[0, 1], [2], [3]],
   );
   assert.equal(panelGroups(definePanels({ mode: "compare", items })).length, 4);
-  assert.equal(panelColumns(2, 680, 330), 2);
-  assert.equal(panelColumns(3, 680, 608), 1);
-  assert.equal(panelColumns(4, 1000, 200), 2);
-  assert.equal(panelColumns(6, 680, 280), 2);
-  assert.equal(panelColumns(3, 1000, 280), 3);
-  assert.equal(panelColumns(2, 358, 330), 1);
   validateTopicContent(
     blocksContent([{ type: "panels", mode: "steps", items }]),
     "sample",

@@ -1,5 +1,3 @@
-import { readFile } from "node:fs/promises";
-import { publishedCardPlans } from "../../shared/chemical-library/published-card-plans.ts";
 import {
   contentFigureReferences,
   figureLibrarySubset,
@@ -13,7 +11,7 @@ import type {
 import { noteTerms, notesSearchIndex } from "../../shared/notes-reading.ts";
 import { buildTopicIndex, buildReviewIndex } from "../../shared/topic-index.ts";
 import { siteGroups, sortSites } from "../../shared/site-catalog.ts";
-import { chapterRoutePath, topicBasePath } from "../../shared/topic-content.ts";
+import { chapterRoutePath, topicBasePath } from "../../shared/topic-runtime.ts";
 import type { GlossaryTerm, GlossaryUse } from "../../shared/glossary.ts";
 import type { Note } from "../../shared/notes-index.ts";
 import type { TopicContent } from "../../src/ui/topic/content.ts";
@@ -172,10 +170,10 @@ export function contentCatalog(snapshot: LoadedSnapshot) {
   };
 }
 
-async function pageLibrary(
+function pageLibrary(
   snapshot: LoadedSnapshot,
   references: Iterable<FigureReference>,
-): Promise<PageLibrary> {
+): PageLibrary {
   const library: PageLibrary = snapshot.library;
   const ids = new Set<string>();
   const renders: NonNullable<PageLibrary["renders"]> = {};
@@ -185,41 +183,17 @@ async function pageLibrary(
     const render = library.renders?.[key];
     if (!render || renders[key]) continue;
     renders[key] = render;
-    // Earlier snapshots carry the responsive dimensions only in the SVG itself.
-    if (
-      !render.cardPlans &&
-      !reference.frame &&
-      library.entries[reference.ref].kind === "figure"
-    ) {
-      const asset = snapshot.asset(
-        "library",
-        render.asset.slice("/library/".length),
-      );
-      if (asset) {
-        const cardPlans = await snapshot.cached(
-          `card-plans:${asset.sha256}`,
-          async () => {
-            // A missing drawing still reports its own error when the reader reaches it.
-            const svg = await readFile(snapshot.file(asset)).catch(
-              () => undefined,
-            );
-            return svg && publishedCardPlans(svg);
-          },
-        );
-        if (cardPlans) renders[key] = { ...render, cardPlans };
-      }
-    }
   }
   return { entries: figureLibrarySubset(library.entries, [...ids]), renders };
 }
 
-export async function readTopic(snapshot: LoadedSnapshot, slug: string) {
+export function readTopic(snapshot: LoadedSnapshot, slug: string) {
   const topic = snapshot.topic(slug);
   return (
     topic && {
       ...topic.site,
       content: topic.content,
-      library: await pageLibrary(
+      library: pageLibrary(
         snapshot,
         contentFigureReferences(topic.content, slug),
       ),
@@ -229,7 +203,7 @@ export async function readTopic(snapshot: LoadedSnapshot, slug: string) {
   );
 }
 
-export async function readNote(
+export function readNote(
   snapshot: LoadedSnapshot,
   directory: string,
   slug?: string,
@@ -241,7 +215,7 @@ export async function readNote(
     compiled && {
       ...compiled,
       terms: proseTerms(snapshot, compiled.html),
-      library: await pageLibrary(
+      library: pageLibrary(
         snapshot,
         noteFigureReferences(
           "diagrams" in compiled ? compiled.diagrams : undefined,

@@ -1,7 +1,7 @@
 import { arrowAt } from "./helpers/figure-graph.ts";
 import test from "node:test";
 import assert from "node:assert/strict";
-import { moleculeToolkit } from "../shared/molecule-toolkit.ts";
+import { moleculeToolkit } from "../scripts/molecule-toolkit.ts";
 import { compileFigure } from "../scripts/figure-scene.ts";
 import { loadFigureStyle } from "../scripts/figure-route.ts";
 import { loadFigureFonts } from "../scripts/figure-fonts.ts";

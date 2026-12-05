@@ -4,7 +4,7 @@ import { LineCounter, parseDocument } from "yaml";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { isObject } from "../../shared/json.ts";
-import { moleculeToolkit } from "../../shared/molecule-toolkit.ts";
+import { moleculeToolkit } from "../molecule-toolkit.ts";
 import { atomMaps, graphOf } from "../../shared/chemical-library/chemistry.ts";
 import {
   validateBlocks,

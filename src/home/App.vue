@@ -124,8 +124,7 @@ const recorded =
           >
             <a :href="topicBase(catalogSite(item.slug))">{{ item.title }}</a>
             <RecordStateNotice
-              v-if="item.state === 'outdated' || item.state === 'unreadable'"
-              :slug="item.slug"
+              v-if="item.state === 'unreadable'"
               :state="item.state"
             />
             <span v-else

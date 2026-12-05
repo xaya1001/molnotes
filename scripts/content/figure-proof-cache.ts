@@ -246,7 +246,6 @@ export function figureProofCache(directory: string) {
 }
 
 const keyFile = /^[a-f0-9]{64}\.json$/;
-const oldRootFile = /^[a-f0-9]{64}\.(?:json|png)$/;
 const dataFile = /^[a-f0-9]{64}\.(?:geometry\.json|svg|png)$/;
 const pendingWrite =
   /^[a-f0-9]{64}\.(?:json|geometry\.json|svg|png)\.[a-f0-9-]{36}\.tmp$/;
@@ -266,7 +265,7 @@ async function cacheFiles(directory: string) {
 /** Retain recent keys and the data reachable from their preparation records. */
 export function pruneFigureProofCache(directory: string, keep = 10_000) {
   return withDirectoryLock(directory, "idle", async () => {
-    const counts = { inputs: 0, proofs: 0, data: 0, legacy: 0 };
+    const counts = { inputs: 0, proofs: 0, data: 0 };
     const retained = new Set<string>();
     for (const kind of ["inputs", "proofs"] as const) {
       const folder = join(directory, kind);
@@ -305,12 +304,6 @@ export function pruneFigureProofCache(directory: string, keep = 10_000) {
       await rm(join(data, name));
       counts.data++;
     }
-    for (const folder of [directory, join(directory, "thumbnails")])
-      for (const name of await cacheFiles(folder)) {
-        if (!oldRootFile.test(name) && !pendingWrite.test(name)) continue;
-        await rm(join(folder, name));
-        counts.legacy++;
-      }
     return counts;
   });
 }

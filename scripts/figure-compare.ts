@@ -50,9 +50,7 @@ function observation(value: unknown): value is FigureObservation {
 }
 
 /** Observation files are an external comparison boundary, not trusted casts. */
-export async function readObservationSet(
-  file: string,
-): Promise<FigureObservationSet> {
+async function readObservationSet(file: string): Promise<FigureObservationSet> {
   const value: unknown = JSON.parse(await readFile(file, "utf8"));
   if (!isObject(value) || !isObject(value.views) || !strings(value.failures))
     throw new Error(`${file}: expected views and failures`);

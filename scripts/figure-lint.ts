@@ -13,7 +13,7 @@ import { loadFigureStyle } from "./figure-route.ts";
 import { diagnoseFigureLayouts } from "./figure-diagnostics.ts";
 import { figureChargeDiagnostics } from "./figure-chemistry-diagnostics.ts";
 import { figureLocantDiagnostics } from "./figure-text-diagnostics.ts";
-import { moleculeToolkit } from "../shared/molecule-toolkit.ts";
+import { moleculeToolkit } from "./molecule-toolkit.ts";
 
 const args = process.argv.slice(2);
 let count = 0;

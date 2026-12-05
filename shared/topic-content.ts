@@ -1,52 +1,24 @@
+import { requireText as text } from "./json.ts";
+import { validateEvidence, type Excerpt } from "../src/ui/evidence.ts";
+import { chapterRoutePath, routePlaceholder } from "./topic-runtime.ts";
 import { validateFigureReference } from "./chemical-library/contract.ts";
 import type { TopicBlock } from "../src/ui/topic/blocks.ts";
-import type { ExerciseEntry, TopicContent } from "../src/ui/topic/content.ts";
+import type { TopicContent } from "../src/ui/topic/content.ts";
 import { isInteger, isList, isObject, type JsonObject } from "./json.ts";
 import { validatePatentData } from "./patent-contract.ts";
 import { contentCitations, parseCitation } from "./source-citations.ts";
 // The part of a topic's content.json every topic shares. Topics add their own
 // fields beside these; this check only covers the common core and the cross
-// references between its parts, and it runs during publication
-// (content build) and when a topic module loads (defineTopicContent).
+// references between its parts when building a snapshot.
 import {
-  chapterExercises,
   validateBlocks,
   validateExerciseProse,
   validateStaticBlocks,
   type BlockReferences,
 } from "./topic-blocks.ts";
 
-export {
-  blockSearchText,
-  chapterExercises,
-  resolveData,
-} from "./topic-blocks.ts";
-
 function assert(condition: unknown, message: string): asserts condition {
   if (!condition) throw new Error(message);
-}
-
-function text(value: unknown, where: string): asserts value is string {
-  assert(typeof value === "string" && value.trim(), `${where} must be text`);
-}
-
-const routePlaceholder = /\{(\w+)\}/g;
-
-/**
- * Route of a chapter inside its topic. A chapter's own `path` wins;
- * otherwise `chapterRoute` (for example `/chapters/{number}`) names it from
- * the chapter's `{id}` or `{number}`; without it chapters use `/<id>`. The root is the topic home.
- */
-export function chapterRoutePath(
-  content: { chapterRoute?: string },
-  chapter: { id: string; number?: unknown; path?: string },
-): string {
-  if (chapter.path !== undefined) return chapter.path;
-  if (content.chapterRoute === undefined) return `/${chapter.id}`;
-  // The content check allows only these two placeholders.
-  return content.chapterRoute.replace(routePlaceholder, (_, name: string) =>
-    String(name === "number" ? chapter.number : chapter.id),
-  );
 }
 
 /** Throws on the first contract violation; returns the content unchanged. */
@@ -55,6 +27,19 @@ export function validateTopicContent(
   name = "content.json",
 ): TopicContent {
   checkTopicContent(content, name);
+  validateEvidence(
+    content.sources,
+    content.excerpts ?? [],
+    content.reading ?? [],
+  );
+  for (const chapter of content.chapters)
+    validateEvidence(
+      content.sources,
+      (chapter.excerpts ?? []).filter(
+        (item): item is Excerpt => typeof item !== "string",
+      ),
+      chapter.reading ?? [],
+    );
   return content;
 }
 
@@ -364,22 +349,4 @@ function checkTopicContent(
           `${name}: choice ${block.id} conflicts with a quiz question`,
         );
   validateBlockReferences(found.quiz, quizIds, "quiz question");
-}
-
-/** Every exercise of the topic with the id its records are kept under and its chapter. */
-export function topicExercises(content: {
-  chapters: readonly { id: string; blocks: readonly TopicBlock[] }[];
-  data?: Record<string, unknown>;
-}): ExerciseEntry[] {
-  return content.chapters.flatMap((chapter) =>
-    chapterExercises(chapter, content.data).map((entry) => ({
-      ...entry,
-      chapter: chapter.id,
-    })),
-  );
-}
-
-/** Public base for a topic; content storage continues to use sites/<slug>. */
-export function topicBasePath(site: { slug: string; group?: string }): string {
-  return `/${site.group === "练习" ? "practice" : "sites"}/${site.slug}`;
 }

@@ -2,16 +2,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { leadMath } from "../src/ui/models/medicinal-chemistry.ts";
 
-const {
-  logD,
-  concentration,
-  repeatedConcentration,
-  steadyConcentration,
-  peakTime,
-  accumulation,
-  auc,
-  halfLife,
-} = leadMath;
+const { logD, repeatedConcentration, steadyConcentration, accumulation } =
+  leadMath;
 
 const p = { dose: 100, f: 0.5, ka: 1, cl: 5, vd: 50, tau: 12 };
 
@@ -23,17 +15,6 @@ test("monoprotic logD at pKa and ionization direction", () => {
     near(logD(3, 7, 7, kind), 3 - Math.log10(2));
   assert.ok(logD(3, 7, 9, "acid") < logD(3, 7, 5, "acid"));
   assert.ok(logD(3, 7, 9, "base") > logD(3, 7, 5, "base"));
-});
-
-test("oral peak matches the analytical maximum, including ka = ke", () => {
-  for (const ka of [1, 0.1, 0.03]) {
-    const q = { ...p, ka };
-    const t = peakTime(q);
-    assert.ok(concentration(t, q) > concentration(t - 0.01, q));
-    assert.ok(concentration(t, q) > concentration(t + 0.01, q));
-  }
-  near(halfLife(p), Math.LN2 / 0.1);
-  near(auc(p), 10);
 });
 
 test("geometric accumulation and oral steady state agree with repeated dosing", () => {

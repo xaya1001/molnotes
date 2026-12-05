@@ -4,7 +4,7 @@ import { validateSubstrateScope } from "./reaction-scheme.ts";
 import { definePanels, panelReferences } from "./panels.ts";
 import { defineFlow } from "../src/ui/diagrams/flow.ts";
 import { defineTimeline } from "../src/ui/diagrams/model.ts";
-import { resolveData } from "./topic-blocks.ts";
+import { resolveData } from "./topic-runtime.ts";
 import {
   validateFigureReference,
   validateFigureInstance,

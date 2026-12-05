@@ -9,12 +9,12 @@ import assert from "node:assert/strict";
 import { validateFigureInstance } from "../shared/chemical-library/contract.ts";
 import { prepareLibraryFigure } from "../scripts/figure-preparation.ts";
 import { loadFigureStyle } from "../scripts/figure-route.ts";
-import { walkGeometry } from "../src/ui/library/geometry-walk.ts";
+import { walkGeometry } from "../src/ui/library/geometry-math.ts";
 import { compileFigure } from "../scripts/figure-scene.ts";
 import { figureViews } from "../scripts/figure-draw.ts";
 import { diagnoseFigureLayouts } from "../scripts/figure-diagnostics.ts";
 import { figureChargeDiagnostics } from "../scripts/figure-chemistry-diagnostics.ts";
-import { moleculeToolkit } from "../shared/molecule-toolkit.ts";
+import { moleculeToolkit } from "../scripts/molecule-toolkit.ts";
 import { prepareCompound } from "../shared/chemical-library/chemistry.ts";
 
 test("compilation rejects an electron arrow from a positive charge", async () => {

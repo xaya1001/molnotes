@@ -22,7 +22,7 @@ import { patentRoutePaths } from "../../shared/patent-contract.ts";
 import { validatePatentAssets } from "./patent-assets.ts";
 import { parseNote, type Note } from "../../shared/notes-index.ts";
 import { sortSites } from "../../shared/site-catalog.ts";
-import { chapterRoutePath, topicBasePath } from "../../shared/topic-content.ts";
+import { chapterRoutePath, topicBasePath } from "../../shared/topic-runtime.ts";
 import { resolveCitations, type Shelf } from "./citations.ts";
 import {
   readUnit,

@@ -2,7 +2,7 @@ import { layoutProblems } from "../shared/molecule-layout.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { moleculeToolkit } from "../shared/molecule-toolkit.ts";
+import { moleculeToolkit } from "../scripts/molecule-toolkit.ts";
 import {
   alignScheme,
   substituteProduct,

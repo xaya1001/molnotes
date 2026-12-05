@@ -1,3 +1,4 @@
+import { escapeXml } from "../../../shared/markup.ts";
 import type {
   Diagnostic,
   Point,
@@ -35,19 +36,6 @@ export interface DiagnosticMarkOptions {
   /** Viewport scale used when diagnostics were computed (for scaling `at`). */
   scale?: number;
 }
-
-const escapeXml = (value: string) =>
-  value.replace(
-    /[&<>"']/g,
-    (character) =>
-      ({
-        "&": "&amp;",
-        "<": "&lt;",
-        ">": "&gt;",
-        '"': "&quot;",
-        "'": "&apos;",
-      })[character]!,
-  );
 
 const num = (value: number) => String(Math.round(value * 100) / 100);
 

@@ -1,16 +1,37 @@
 import { validateScopeProducts } from "../../shared/reaction-chemistry.ts";
-import { resolveData } from "../../shared/topic-blocks.ts";
+import { resolveData } from "../../shared/topic-runtime.ts";
 import type { TopicBlock } from "../../src/ui/topic/blocks.ts";
 import {
   abbreviatedGroups,
   validateAbbreviations,
   validateAbbreviatedReferences,
 } from "../../shared/molecule-abbreviations.ts";
-import { moleculeToolkit } from "../../shared/molecule-toolkit.ts";
+import { moleculeToolkit } from "../molecule-toolkit.ts";
 import { isObject } from "../../shared/json.ts";
+import type {
+  ChemicalMolecule,
+  ChemicalToolkit,
+} from "../../shared/chemical-toolkit.ts";
 
 let toolkit: Awaited<ReturnType<typeof moleculeToolkit>> | undefined;
 const checkedSmiles = new Set<string>();
+
+export async function validateTopicSmiles(
+  smiles: string,
+  errorMessage: string,
+  check?: (mol: ChemicalMolecule, toolkit: ChemicalToolkit) => void,
+) {
+  if (!check && checkedSmiles.has(smiles)) return;
+  toolkit ??= await moleculeToolkit();
+  const mol = toolkit.get_mol(smiles);
+  try {
+    if (!mol?.is_valid()) throw new Error(errorMessage);
+    check?.(mol, toolkit);
+    checkedSmiles.add(smiles);
+  } finally {
+    mol?.delete();
+  }
+}
 
 export function validateChapterTerms(
   chapter: { id: string; terms?: readonly string[] },
@@ -73,43 +94,36 @@ export async function validateTopicValues(
       parent.edges.includes(value);
     for (const [key, item] of Object.entries(value)) {
       const location = `${path}.${key}`;
-      if (
-        key === "smiles" &&
-        typeof item === "string" &&
-        item !== "" &&
-        (!checkedSmiles.has(item) || "abbreviations" in value)
-      ) {
-        toolkit ??= await moleculeToolkit();
-        let mol;
-        try {
-          mol = toolkit.get_mol(item);
-          if (!mol?.is_valid())
-            throw new Error(`${where}:${location}: invalid SMILES`);
-          const data = value as Record<string, unknown>;
-          validateAbbreviations(data.abbreviations, `${where}:${path}`);
-          const groups = abbreviatedGroups(
-            toolkit,
-            mol,
-            data.abbreviations,
-            `${where}:${path}`,
-          );
-          const exercise =
-            parent &&
-            (parent.molecule === value ||
-              (Array.isArray(parent.molecules) &&
-                parent.molecules.includes(value)))
-              ? parent
-              : {};
-          validateAbbreviatedReferences(
-            mol,
-            groups,
-            { ...exercise, ...data },
-            `${where}:${path}`,
-          );
-        } finally {
-          mol?.delete();
-        }
-        checkedSmiles.add(item);
+      if (key === "smiles" && typeof item === "string" && item !== "") {
+        await validateTopicSmiles(
+          item,
+          `${where}:${location}: invalid SMILES`,
+          "abbreviations" in value
+            ? (mol, toolkit) => {
+                const data = value as Record<string, unknown>;
+                validateAbbreviations(data.abbreviations, `${where}:${path}`);
+                const groups = abbreviatedGroups(
+                  toolkit,
+                  mol,
+                  data.abbreviations,
+                  `${where}:${path}`,
+                );
+                const exercise =
+                  parent &&
+                  (parent.molecule === value ||
+                    (Array.isArray(parent.molecules) &&
+                      parent.molecules.includes(value)))
+                    ? parent
+                    : {};
+                validateAbbreviatedReferences(
+                  mol,
+                  groups,
+                  { ...exercise, ...data },
+                  `${where}:${path}`,
+                );
+              }
+            : undefined,
+        );
       }
       if (
         typeof item === "string" &&

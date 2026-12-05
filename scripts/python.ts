@@ -1,6 +1,6 @@
 import { isAbsolute, join } from "node:path";
 import { homedir } from "node:os";
-import { environmentSetting } from "../shared/environment-setting.ts";
+import { environmentSetting } from "../shared/settings.ts";
 
 /** Use the same interpreter for material extraction and figure compilation. */
 export function pythonInterpreter() {

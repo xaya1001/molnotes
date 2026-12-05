@@ -1,3 +1,4 @@
+import { parseSmiles } from "./chemical-toolkit.ts";
 import type {
   ChemicalToolkit as MainModule,
   ChemicalMolecule as Mol,
@@ -32,8 +33,9 @@ interface Graph {
   bonds: Bond[];
 }
 function parse(t: Toolkit, text: string, query = false) {
-  const mol = query ? t.get_qmol(text) : t.get_mol(text);
-  if (!mol) throw new Error(`Invalid ${query ? "SMARTS" : "SMILES"}`);
+  if (!query) return parseSmiles(t, text);
+  const mol = t.get_qmol(text);
+  if (!mol) throw new Error("Invalid SMARTS");
   return mol;
 }
 function graph(mol: Mol): Graph {

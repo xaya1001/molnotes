@@ -13,8 +13,6 @@ import {
   chainOrder,
   normalizeFlowChain,
   restoreFlowDirections,
-  foldFlow,
-  foldable,
   layoutFlow,
   wrapFlow,
 } from "../src/ui/diagrams/flow.ts";
@@ -226,67 +224,6 @@ test("a chain lines up and joining edges meet their target's centre", () => {
   assert.deepEqual(
     down.nodes.map((n) => n.x),
     [0, 0, 0],
-  );
-});
-
-test("a folded flow puts side nodes and an aligned column under their rank's main node", () => {
-  const flow = defineFlow({
-    nodes: [
-      node("start", { kind: "end" }),
-      node("one"),
-      node("oneSays", { kind: "note" }),
-      node("two"),
-      node("ex0"),
-      node("ex1"),
-      node("ex2"),
-    ],
-    edges: [
-      "start > one > two",
-      { from: "one", to: "oneSays", side: true },
-      "ex0 > ex1 > ex2",
-    ],
-  });
-  assert.ok(foldable(flow));
-  const sizes = flow.nodes.map(() => ({ w: 0, h: 40, tag: 0 }));
-  const layout = foldFlow(
-    flow,
-    300,
-    sizes,
-    flow.edges.map(() => null),
-    space,
-  );
-  const at = Object.fromEntries(
-    flow.nodes.map((n, i) => [n.id, layout.nodes[i]]),
-  );
-  // Reading down: each main node, then what sits beside it, indented.
-  const order = Object.entries(at)
-    .sort(([, a], [, b]) => a.y - b.y)
-    .map(([id]) => id);
-  assert.deepEqual(order, [
-    "start",
-    "ex0",
-    "one",
-    "oneSays",
-    "ex1",
-    "two",
-    "ex2",
-  ]);
-  for (const id of ["start", "one", "two"]) assert.equal(at[id].x, 0);
-  for (const id of ["oneSays", "ex0", "ex1", "ex2"]) {
-    assert.ok(at[id].x > 0);
-    assert.equal(at[id].x + at[id].w, 300);
-  }
-  // The aligned column's edges run outside every box.
-  const rail = layout.edges.at(-1)!.points;
-  assert.ok(rail.some(([x]) => x > 300) && layout.width > 300);
-  // A flow with two main nodes in one rank has no single line to fold under.
-  assert.ok(
-    !foldable(
-      defineFlow({
-        nodes: ["a", "b", "c", "d"].map((id) => node(id)),
-        edges: ["a > b > d", "a > c > d"],
-      }),
-    ),
   );
 });
 

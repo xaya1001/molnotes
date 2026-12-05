@@ -2,7 +2,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import type { ConformationData } from "../shared/chemical-templates/conformation.ts";
 
 const root = new URL("../shared/chemical-templates/", import.meta.url);
-export function templateDataFiles() {
+function templateDataFiles() {
   return ["conformations", "scaffolds"].flatMap((dir) =>
     readdirSync(new URL(`${dir}/`, root))
       .filter((name) => name.endsWith(".json"))

@@ -1,13 +1,10 @@
+import { unescapeHtml } from "./markup.ts";
 import type { NotesSearchIndex } from "./notes-index.ts";
 
 /** The terms a compiled note's HTML marks, in order of first use. */
 export function noteTerms(html: string): string[] {
   const names = [...html.matchAll(/data-term="([^"]*)"/g)].map(([, name]) =>
-    name
-      .replaceAll("&lt;", "<")
-      .replaceAll("&gt;", ">")
-      .replaceAll("&quot;", '"')
-      .replaceAll("&amp;", "&"),
+    unescapeHtml(name),
   );
   return [...new Set(names)];
 }

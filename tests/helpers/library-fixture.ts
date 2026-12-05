@@ -1,4 +1,4 @@
-import { moleculeToolkit } from "../../shared/molecule-toolkit.ts";
+import { moleculeToolkit } from "../../scripts/molecule-toolkit.ts";
 import { prepareCompound } from "../../shared/chemical-library/chemistry.ts";
 import type {
   Library,

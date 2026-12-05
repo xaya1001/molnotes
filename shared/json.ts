@@ -22,3 +22,11 @@ export function isSafeInteger(value: unknown): value is number {
 export function isFiniteNumber(value: unknown): value is number {
   return Number.isFinite(value);
 }
+
+export function requireText(
+  value: unknown,
+  where: string,
+): asserts value is string {
+  if (typeof value !== "string" || !value.trim())
+    throw new Error(`${where} must be text`);
+}

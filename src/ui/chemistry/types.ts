@@ -7,7 +7,3 @@ export interface MoleculeData {
   atoms?: number;
   bonds?: number;
 }
-export type {
-  ReactionStep,
-  SynthesisRoute,
-} from "../../../shared/reaction-scheme.ts";

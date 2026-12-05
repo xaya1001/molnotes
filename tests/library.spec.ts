@@ -4,7 +4,7 @@ import { compileFigure } from "../scripts/figure-scene.ts";
 import { panelGraph } from "./helpers/figure-graph.ts";
 import { serveFigureViews } from "./helpers/figure-views.ts";
 import { expect, test } from "./helpers/test.ts";
-import { moleculeToolkit } from "../shared/molecule-toolkit.ts";
+import { moleculeToolkit } from "../scripts/molecule-toolkit.ts";
 import { prepareCompound } from "../shared/chemical-library/chemistry.ts";
 import type { LibrarySnapshot } from "../shared/chemical-library/types.ts";
 

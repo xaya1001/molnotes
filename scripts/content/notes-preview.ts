@@ -1,7 +1,7 @@
 import { readFile, readdir } from "node:fs/promises";
 import { join } from "node:path";
 import { parseNote, noteCitations } from "../../shared/notes-index.ts";
-import { chapterRoutePath, topicBasePath } from "../../shared/topic-content.ts";
+import { chapterRoutePath, topicBasePath } from "../../shared/topic-runtime.ts";
 import { parseSiteManifest } from "../../shared/site-catalog.ts";
 import { patentRoutePaths } from "../../shared/patent-contract.ts";
 import type { TopicContent } from "../../src/ui/topic/content.ts";

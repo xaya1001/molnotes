@@ -16,7 +16,7 @@ import {
   diagnosticMarksLayer,
   withDiagnosticMarks,
 } from "../src/ui/library/diagnostic-marks.ts";
-import { moleculeToolkit } from "../shared/molecule-toolkit.ts";
+import { moleculeToolkit } from "./molecule-toolkit.ts";
 import {
   prepareCompound,
   prepareInputVariant,

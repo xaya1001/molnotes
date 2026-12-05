@@ -4,8 +4,8 @@ import { compileFigure } from "../scripts/figure-scene.ts";
 import { prepareFigure } from "../src/ui/library/prepare.ts";
 import { loadFigureFonts } from "../scripts/figure-fonts.ts";
 import { loadFigureStyle } from "../scripts/figure-route.ts";
-import { moleculeToolkit } from "../shared/molecule-toolkit.ts";
-import { walkGeometry } from "../src/ui/library/geometry-walk.ts";
+import { moleculeToolkit } from "../scripts/molecule-toolkit.ts";
+import { walkGeometry } from "../src/ui/library/geometry-math.ts";
 import { transformBox } from "../src/ui/library/geometry-math.ts";
 import type { FigureNode } from "../shared/chemical-library/geometry.ts";
 

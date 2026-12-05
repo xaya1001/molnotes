@@ -1,3 +1,5 @@
+import type { LabData } from "./data.ts";
+
 export type LabInput =
   | {
       id: string;
@@ -50,34 +52,67 @@ export interface LabModel {
   inputs: LabInput[];
   run(values: LabValues, data?: unknown): LabResult;
 }
-/** Data is narrowed by the model's existing content validator before it is bound. */
+/** A model that reads data checked during the content build. */
 export interface DataLabModel<Data> {
   inputs: LabInput[] | ((data: Data) => LabInput[]);
-  validateData(data: unknown): asserts data is Data;
   run(values: LabValues, data: Data): LabResult;
 }
 export interface BoundLab {
   inputs: LabInput[];
   run(values: LabValues): LabResult;
 }
-export type LabEntry = (data?: unknown) => BoundLab;
-export function lab(model: LabModel): LabEntry;
-export function lab<Data>(model: DataLabModel<Data>): LabEntry;
-export function lab<Data>(model: LabModel | DataLabModel<Data>): LabEntry {
-  return (data) => {
-    if (!("validateData" in model))
-      return { inputs: model.inputs, run: (values) => model.run(values, data) };
-    const validate: (value: unknown) => asserts value is Data =
-      model.validateData.bind(model);
-    validate(data);
-    return {
-      inputs:
-        typeof model.inputs === "function" ? model.inputs(data) : model.inputs,
-      run: (values) => model.run(values, data),
-    };
-  };
+export type LabEntry = ((data?: unknown) => BoundLab) & {
+  dataKind?: keyof LabData;
+};
+
+export function lab(model: LabModel): LabEntry {
+  return (data) => ({
+    inputs: model.inputs,
+    run: (values) => model.run(values, data),
+  });
 }
-/** Resolve controls after checking and binding the model's content data. */
+
+export function labWithData<Kind extends keyof LabData>(
+  dataKind: Kind,
+  model: DataLabModel<LabData[Kind]>,
+): LabEntry {
+  return Object.assign(
+    (publishedData?: unknown) => {
+      // The build validates dataKind before writing the topic to a snapshot.
+      const data = publishedData as LabData[Kind];
+      return {
+        inputs:
+          typeof model.inputs === "function"
+            ? model.inputs(data)
+            : model.inputs,
+        run: (values: LabValues) => model.run(values, data),
+      };
+    },
+    { dataKind },
+  );
+}
+
+/** Resolve the controls for a model's published data. */
 export function modelInputs(model: LabEntry, data?: unknown): LabInput[] {
   return model(data).inputs;
 }
+
+export const rangeInput = (
+  id: string,
+  label: string,
+  min: number,
+  max: number,
+  step: number,
+  value: number,
+  unit?: string,
+): LabInput => ({
+  id,
+  label,
+  kind: "number",
+  control: "range",
+  min,
+  max,
+  step,
+  default: value,
+  ...(unit ? { unit } : {}),
+});

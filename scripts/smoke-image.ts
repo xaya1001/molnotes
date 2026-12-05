@@ -4,7 +4,26 @@ import { join, resolve } from "node:path";
 import { tmpdir } from "node:os";
 import { buildSnapshot } from "./content/content-publish.ts";
 import { writeSnapshot } from "./content/content-snapshot.ts";
-import { smokeBrowser } from "./smoke-browser.ts";
+import { chromium } from "@playwright/test";
+async function smokeBrowser(baseURL: string, topic: string, note?: string) {
+  const browser = await chromium.launch({ headless: true });
+  try {
+    const page = await browser.newPage();
+    for (const path of ["/", topic, ...(note ? [note] : [])]) {
+      const response = await page.goto(baseURL + path);
+      if (!response?.ok()) throw new Error(`Smoke failed: ${path}`);
+      await page
+        .locator("h1")
+        .first()
+        .waitFor({ state: "visible", timeout: 30000 });
+      if (await page.getByText("页面不存在", { exact: true }).count())
+        throw new Error(`Smoke missing page: ${path}`);
+    }
+  } finally {
+    await browser.close();
+  }
+}
+
 const image = process.argv[2];
 if (!/^ghcr\.io\/.+@sha256:[a-f0-9]{64}$/.test(image ?? ""))
   throw new Error("Expected an immutable image digest");

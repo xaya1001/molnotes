@@ -191,7 +191,7 @@ async function exportAll() {
                   <td class="count num">{{ item.mistakes.length }}</td>
                 </template>
                 <td v-else colspan="4">
-                  <RecordStateNotice :slug="item.slug" :state="item.state" />
+                  <RecordStateNotice :state="item.state" />
                 </td>
               </tr>
             </tbody>

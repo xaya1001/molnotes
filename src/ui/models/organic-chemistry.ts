@@ -1,23 +1,11 @@
 import type {
   RadicalMeasurement,
-  RadicalAlkane,
-  RadicalShare,
   PkaEntry,
-} from "./data.ts";
-import {
-  isObject,
-  isFiniteNumber,
-  isInteger,
-  type JsonObject,
-} from "../../../shared/json.ts";
-import type {
   RadicalData,
-  ChairData,
-  PkaData,
   HammettData,
-  RouteData,
 } from "./data.ts";
-import { lab, type LabEntry } from "./model.ts";
+import { isFiniteNumber, isInteger } from "../../../shared/json.ts";
+import { lab, labWithData, type LabEntry } from "./model.ts";
 /** Ideal standard-state estimates; energies in kJ/mol and T in kelvin. */
 import type { LabInput, LabResult } from "./model.ts";
 const R = 0.008314462618;
@@ -243,26 +231,13 @@ export function offered(halogen: string, data: RadicalData) {
   );
 }
 
-/** The mode that wins in the printed "found" column. */
-export function winner(row: { foundRatio: { op: string; value: number } }) {
-  const { op, value } = row.foundRatio;
-  if (op === "<") return "endo";
-  if (op === ">") return "exo";
-  return value > 1 ? "exo" : "endo";
-}
-export function closureRatio(c: { main: number; minor: number }) {
-  positive(c.main, "产物比例");
-  positive(c.minor, "产物比例");
-  return c.main / c.minor;
-}
-
 /**
  * ee and the free-energy gap between two competing transition states, ΔΔG‡ = RT ln(er).
  * Assumes exactly two competing pathways, a ΔΔG‡ that does not change with temperature,
  * no unselective background reaction and no racemisation of the product.
  */
 export const gasConstant = 8.314462618e-3; // kJ mol⁻¹ K⁻¹
-export const kjPerKcal = 4.184;
+const kjPerKcal = 4.184;
 export const assumedKelvin = 298.15;
 
 export function kelvin(celsius: number) {
@@ -278,11 +253,6 @@ export function eeToEr(ee: number) {
   const minor = (100 - ee) / 2;
   return { major, minor, ratio: major / minor };
 }
-export function erToEe(major: number, minor: number) {
-  positive(major, "对映体比例");
-  positive(minor, "对映体比例");
-  return (100 * (major - minor)) / (major + minor);
-}
 /** ΔΔG‡ in kJ/mol that gives `ee` (%) at `temperature` (K). */
 export function ddG(ee: number, temperature: number) {
   positive(temperature, "温度");
@@ -296,132 +266,6 @@ export function eeFromDdG(delta: number, temperature: number) {
   return (100 * (ratio - 1)) / (ratio + 1);
 }
 export const toKcal = (kj: number) => kj / kjPerKcal;
-
-export function pointGap(point: { celsius?: number; ee: number }) {
-  const temperature =
-    point.celsius === undefined ? assumedKelvin : kelvin(point.celsius);
-  return {
-    temperature,
-    assumed: point.celsius === undefined,
-    kj: ddG(point.ee, temperature),
-  };
-}
-
-function validateRadicalData(data: unknown): asserts data is RadicalData {
-  const text = (v: unknown): v is string =>
-    typeof v === "string" && v.trim().length > 0;
-  function require(condition: unknown, field: string): asserts condition {
-    if (!condition) throw new Error(`自由基数据 ${field} 无效`);
-  }
-  require(isObject(data) &&
-    text(data.sourceLabel) &&
-    Array.isArray(data.alkanes) &&
-    data.alkanes.length > 0 &&
-    Array.isArray(data.halogens) &&
-    data.halogens.length > 0 &&
-    Array.isArray(data.measured), "dataset");
-  const alkanes = new Map<unknown, RadicalAlkane>(),
-    halogens = new Set();
-  for (const a of data.alkanes) {
-    require(isObject(a) &&
-      text(a.id) &&
-      !alkanes.has(a.id) &&
-      text(a.name) &&
-      isObject(a.counts) &&
-      isObject(a.products), "alkane");
-    const counts = a.counts,
-      products = a.products;
-    const keys = Object.keys(counts);
-    require(keys.includes("primary") &&
-      keys.every(
-        (k) =>
-          order.includes(k) &&
-          isInteger(counts[k]) &&
-          counts[k] > 0 &&
-          text(products[k]),
-      ) &&
-      Object.keys(a.products).every((k) =>
-        keys.includes(k),
-      ), "counts/products");
-    alkanes.set(a.id, {
-      id: a.id,
-      name: a.name,
-      counts: counts as Record<string, number>,
-      products: products as Record<string, string>,
-    });
-  }
-  for (const h of data.halogens) {
-    require(isObject(h) &&
-      text(h.id) &&
-      !halogens.has(h.id) &&
-      text(h.label) &&
-      text(h.source) &&
-      isObject(h.offered), "halogen");
-    halogens.add(h.id);
-  }
-  const pairs = new Set();
-  for (const m of data.measured) {
-    const a = alkanes.get(m?.alkane),
-      pair = JSON.stringify([m?.alkane, m?.halogen]);
-    require(isObject(a) &&
-      halogens.has(m.halogen) &&
-      !pairs.has(pair) &&
-      text(m.page) &&
-      text(m.condition) &&
-      text(m.note) &&
-      m.shares, "measurement");
-    pairs.add(pair);
-    const keys = Object.keys(m.shares);
-    require(keys.length === Object.keys(a.counts).length &&
-      keys.every((k) => k in a.counts), "share keys");
-    for (const share of Object.values(m.shares))
-      require(isObject(share) &&
-        (["=", "<", ">"] as readonly unknown[]).includes(share!.op) &&
-        isFiniteNumber(share!.value) &&
-        share!.value > 0 &&
-        share!.value <= 100, "share");
-    const shares = Object.values(m.shares) as RadicalShare[];
-    if (shares.every((s) => s.op === "="))
-      require(Math.abs(shares.reduce((sum, s) => sum + s.value, 0) - 100) <
-        1e-9, "share total");
-    else {
-      const lower = shares.reduce(
-        (sum, s) => sum + (s.op === "<" ? 0 : s.value),
-        0,
-      );
-      const upper = shares.reduce(
-        (sum, s) => sum + (s.op === ">" ? 100 : s.value),
-        0,
-      );
-      require(lower < 100 && upper > 100, "share bounds");
-    }
-    derive(m, a.counts);
-  }
-  for (const h of data.halogens) {
-    for (const type of ["secondary", "tertiary"]) {
-      const descriptor = h.offered[type];
-      require(isObject(descriptor) &&
-        (["printed", "measured"] as readonly unknown[]).includes(
-          descriptor.kind,
-        ), "factor kind");
-      if (descriptor.kind === "printed")
-        require(isFiniteNumber(descriptor.value) &&
-          descriptor.value > 0, "printed factor");
-      else {
-        const m = measuredFor(descriptor.alkane as string, h.id, data.measured);
-        require(m && alkanes.has(descriptor.alkane), "factor reference");
-        const result = derive(m!, alkanes.get(descriptor.alkane)!.counts).find(
-          (d) => d.type === type,
-        );
-        require(result && result.op === "=", "exact factor");
-      }
-    }
-  }
-  require(isObject(data.defaults) &&
-    alkanes.has(data.defaults.estimateAlkane) &&
-    alkanes.has(data.defaults.offeredAlkane) &&
-    halogens.has(data.defaults.halogen), "defaults");
-}
 
 Object.assign(organicChemistryModels, {
   "enantioselectivity-energy": lab({
@@ -481,8 +325,7 @@ Object.assign(organicChemistryModels, {
       };
     },
   }),
-  "radical-selectivity": lab<RadicalData>({
-    validateData: validateRadicalData,
+  "radical-selectivity": labWithData("radical", {
     inputs: (data) => [
       {
         id: "alkaneId",
@@ -558,8 +401,7 @@ Object.assign(organicChemistryModels, {
       return { summary: "你的估计", readouts, revealed };
     },
   }),
-  "radical-distribution": lab<RadicalData>({
-    validateData: validateRadicalData,
+  "radical-distribution": labWithData("radical", {
     inputs: (data) => [
       {
         id: "alkaneId",
@@ -617,46 +459,7 @@ export function chairEquilibrium(deltaG: number, kelvin: number) {
   return { ratio, equatorial: ratio / (1 + ratio), axial: 1 / (1 + ratio) };
 }
 
-organicChemistryModels["saturated-chair"] = lab<ChairData>({
-  validateData(data): asserts data is ChairData {
-    const text = (v: unknown): v is string =>
-      typeof v === "string" && v.trim().length > 0;
-    if (
-      !isObject(data) ||
-      !Array.isArray(data.rows) ||
-      data.rows.length === 0 ||
-      !text(data.referenceLabel)
-    )
-      throw new Error("缺少构象参考数据");
-    if (
-      !isFiniteNumber(data.referenceTemperature) ||
-      data.referenceTemperature < 250 ||
-      data.referenceTemperature > 350 ||
-      !isFiniteNumber(data.defaultDeltaG) ||
-      data.defaultDeltaG < -25 ||
-      data.defaultDeltaG > 25
-    )
-      throw new Error("构象参考温度或默认自由能差超出范围");
-    const energies = new Set();
-    for (const row of data.rows) {
-      if (
-        !row ||
-        !text(row.substituent) ||
-        !isFiniteNumber(row.deltaG) ||
-        energies.has(row.deltaG) ||
-        !isFiniteNumber(row.k) ||
-        row.k <= 0 ||
-        !isFiniteNumber(row.percent) ||
-        row.percent < 0 ||
-        row.percent > 100 ||
-        (row.lowerBound !== undefined && typeof row.lowerBound !== "boolean")
-      )
-        throw new Error("构象参考行无效或自由能差重复");
-      energies.add(row.deltaG);
-    }
-    if (!energies.has(data.defaultDeltaG))
-      throw new Error("默认自由能差须来自参考行");
-  },
+organicChemistryModels["saturated-chair"] = labWithData("chair", {
   inputs: (data) => [
     numberInput(
       "dg",
@@ -695,72 +498,9 @@ organicChemistryModels["saturated-chair"] = lab<ChairData>({
 export const scales = [
   { id: "dmso", label: "DMSO" },
   { id: "water", label: "水与醇类溶剂" },
-];
+] as const;
 
 /** One printed number and where it is printed; a scale may list several when the sources disagree. */
-
-function checkValues(id: string, values: object) {
-  const entries = Object.entries(values);
-  if (!entries.length) throw new Error(`${id} has no printed value`);
-  for (const [scale, list] of entries) {
-    if (scale !== "water" && scale !== "dmso")
-      throw new Error(`${id} uses an unknown scale ${scale}`);
-    if (!Array.isArray(list) || !list.length)
-      throw new Error(`${id} lists no value on ${scale}`);
-    for (const { value, source } of list)
-      if (
-        !isFiniteNumber(value) ||
-        typeof source !== "string" ||
-        !source.trim()
-      )
-        throw new Error(`${id} has a value without a number or a source`);
-  }
-}
-
-function validatePkaData(
-  data: unknown,
-  scale: string,
-): asserts data is PkaData {
-  const text = (v: unknown): v is string =>
-    typeof v === "string" && v.trim().length > 0;
-  if (
-    !isObject(data) ||
-    !Array.isArray(data.donors) ||
-    !data.donors.length ||
-    !Array.isArray(data.bases) ||
-    !data.bases.length
-  )
-    throw new Error("缺少 pKa 数据");
-  const ids = new Set();
-  for (const [items, label] of [
-    [data.donors, "name"],
-    [data.bases, "acid"],
-  ] as const) {
-    for (const item of items) {
-      if (
-        !item ||
-        !text(item.id) ||
-        ids.has(item.id) ||
-        !text(item.label) ||
-        !text(item[label]) ||
-        !item.values
-      )
-        throw new Error("pKa 条目无效或重复");
-      ids.add(item.id);
-      checkValues(item.id, item.values);
-    }
-  }
-  for (const [key, items] of [
-    ["donorId", data.donors],
-    ["baseId", data.bases],
-  ] as const)
-    if (
-      !onScale(items, scale).some(
-        (item) => item.id === (data.defaults as JsonObject | undefined)?.[key],
-      )
-    )
-      throw new Error("pKa 默认选项须在当前标尺上有值");
-}
 
 /** Entries that have a printed value on the scale, in ascending order of their first value. */
 export function onScale(items: PkaEntry[], scale: string) {
@@ -822,48 +562,48 @@ const pkaPower = (k: number) => {
     .join("")}`;
 };
 for (const scale of scales) {
-  organicChemistryModels[`enolates-pka-${scale.id}`] = lab<PkaData>({
-    validateData(data): asserts data is PkaData {
-      validatePkaData(data, scale.id);
-    },
-    inputs: (data) => [
-      {
-        id: "donorId",
-        label: "供体（C–H 酸）",
-        kind: "select",
-        options: onScale(data.donors, scale.id).map((d) => ({
-          value: d.id,
-          label: d.label,
-        })),
-        default: data.defaults.donorId,
-      },
-      {
-        id: "baseId",
-        label: "碱",
-        kind: "select",
-        options: onScale(data.bases, scale.id).map((b) => ({
-          value: b.id,
-          label: b.label,
-        })),
-        default: data.defaults.baseId,
-      },
-    ],
+  organicChemistryModels[`enolates-pka-${scale.id}`] = labWithData(
+    `pka-${scale.id}`,
+    {
+      inputs: (data) => [
+        {
+          id: "donorId",
+          label: "供体（C–H 酸）",
+          kind: "select",
+          options: onScale(data.donors, scale.id).map((d) => ({
+            value: d.id,
+            label: d.label,
+          })),
+          default: data.defaults.donorId,
+        },
+        {
+          id: "baseId",
+          label: "碱",
+          kind: "select",
+          options: onScale(data.bases, scale.id).map((b) => ({
+            value: b.id,
+            label: b.label,
+          })),
+          default: data.defaults.baseId,
+        },
+      ],
 
-    run({ donorId, baseId }: { donorId: string; baseId: string }, data) {
-      const d = data.donors.find((d) => d.id === donorId),
-        b = data.bases.find((b) => b.id === baseId);
-      if (!d || !b) throw new Error("请选择供体与碱");
-      const result = readings(d, b, scale.id);
-      if (!result.length)
-        return { summary: "所选的供体和碱在这把标尺上没有同时印出的值。" };
-      return {
-        readouts: result.map((r, i: number) => ({
-          label: `${i + 1} · ${d.name} pKa ${r.donor.value}（${r.donor.source}）；${b.acid} pKa ${r.base.value}（${r.base.source}）。`,
-          value: `ΔpKa = ${r.base.value} − ${r.donor.value} = ${r.delta >= 0 ? "+" : "−"}${Math.abs(r.delta).toFixed(1)}，K = ${pkaPower(r.K)}：${pkaOutcomeText[r.outcome]}。`,
-        })),
-      };
+      run({ donorId, baseId }: { donorId: string; baseId: string }, data) {
+        const d = data.donors.find((d) => d.id === donorId),
+          b = data.bases.find((b) => b.id === baseId);
+        if (!d || !b) throw new Error("请选择供体与碱");
+        const result = readings(d, b, scale.id);
+        if (!result.length)
+          return { summary: "所选的供体和碱在这把标尺上没有同时印出的值。" };
+        return {
+          readouts: result.map((r, i: number) => ({
+            label: `${i + 1} · ${d.name} pKa ${r.donor.value}（${r.donor.source}）；${b.acid} pKa ${r.base.value}（${r.base.source}）。`,
+            value: `ΔpKa = ${r.base.value} − ${r.donor.value} = ${r.delta >= 0 ? "+" : "−"}${Math.abs(r.delta).toFixed(1)}，K = ${pkaPower(r.K)}：${pkaOutcomeText[r.outcome]}。`,
+          })),
+        };
+      },
     },
-  });
+  );
 }
 
 export const strategyHammett = (() => {
@@ -906,69 +646,15 @@ export const strategyHammett = (() => {
     return position === "para" ? s.sigmaPara : s.sigmaMeta;
   }
 
-  /**
-   * The figure leaves the gap between ±4 and ±5 open; the text calls −4.5 (SN1)
-   * and +4.9 (SNAr) large, so 4.5 is the boundary used here.
-   */
-  function bandOf(rho: number) {
-    finite(rho, "ρ");
-    const size = Math.abs(rho);
-    if (size <= 1) return "small";
-    if (size < 4.5) return rho < 0 ? "moderate-negative" : "moderate-positive";
-    return rho < 0 ? "large-negative" : "large-positive";
-  }
-
   return {
     sigma,
     logRelativeRate,
     relativeRate,
     pka,
     printedSigma,
-    bandOf,
   };
 })();
 
-function validateHammettData(data: unknown): asserts data is HammettData {
-  const text = (v: unknown): v is string =>
-    typeof v === "string" && v.trim().length > 0;
-  if (!isObject(data) || !isFiniteNumber(data.referencePka))
-    throw new Error("缺少 Hammett 参照 pKa");
-  const tables: [string, string[]][] = [
-    ["substituents", ["pkaPara", "pkaMeta", "sigmaPara", "sigmaMeta"]],
-    ["reactions", ["rho"]],
-  ];
-  for (const [key, fields] of tables) {
-    if (!Array.isArray(data[key]) || !data[key].length)
-      throw new Error("缺少 Hammett 条目");
-    const ids = new Set();
-    for (const item of data[key]) {
-      if (
-        !item ||
-        !text(item.id) ||
-        ids.has(item.id) ||
-        !text(item.name) ||
-        !fields.every((field) => isFiniteNumber(item[field]))
-      )
-        throw new Error("Hammett 条目无效或重复");
-      ids.add(item.id);
-    }
-  }
-  if (
-    !(data.substituents as HammettData["substituents"]).some(
-      (s) => s.id === (data.defaults as JsonObject | undefined)?.subId,
-    ) ||
-    !(data.reactions as HammettData["reactions"]).some(
-      (r) => r.id === (data.defaults as JsonObject | undefined)?.reaction,
-    ) ||
-    !(["para", "meta"] as readonly unknown[]).includes(
-      (data.defaults as JsonObject | undefined)?.sigmaPosition,
-    ) ||
-    !(["para", "meta"] as readonly unknown[]).includes(
-      (data.defaults as JsonObject | undefined)?.ratePosition,
-    )
-  )
-    throw new Error("Hammett 默认选项无效");
-}
 const strategySubInput = (data: HammettData): LabInput => ({
   id: "subId",
   label: "取代基",
@@ -992,8 +678,7 @@ const strategyPositionInput: Omit<
   ],
 };
 Object.assign(organicChemistryModels, {
-  "strategy-hammett-sigma": lab<HammettData>({
-    validateData: validateHammettData,
+  "strategy-hammett-sigma": labWithData("hammett", {
     inputs: (data) => [
       strategySubInput(data),
       { ...strategyPositionInput, default: data.defaults.sigmaPosition },
@@ -1021,8 +706,7 @@ Object.assign(organicChemistryModels, {
       };
     },
   }),
-  "strategy-hammett-rate": lab<HammettData>({
-    validateData: validateHammettData,
+  "strategy-hammett-rate": labWithData("hammett", {
     inputs: (data) => [
       {
         id: "reaction",
@@ -1125,114 +809,6 @@ export const safety = (() => {
     return result;
   }
 
-  /** Columns of Abi-Gerges 2011 Table 1 as printed: concentrations in µM, one set per channel (1a homomer, 1a/1b heteromer). */
-  const hergMarginColumns = [
-    {
-      key: "eftpc",
-      label: "EFTPCmax（范围取上端）",
-      unit: "µM",
-      sourceUnit: "µM",
-      scale: "log",
-    },
-    {
-      key: "eftpcLow",
-      label: "EFTPCmax 范围下端",
-      unit: "µM",
-      sourceUnit: "µM",
-      scale: "log",
-    },
-    ...[
-      ["_1a", "1a"],
-      ["_1a1b", "1a/1b"],
-    ].flatMap(([suffix, channel]) => [
-      {
-        key: `ic50${suffix}`,
-        label: `${channel} IC50`,
-        unit: "µM",
-        sourceUnit: "µM",
-        scale: "log",
-      },
-      {
-        key: `lcl${suffix}`,
-        label: `${channel} 95% 下限`,
-        unit: "µM",
-        sourceUnit: "µM",
-        scale: "log",
-      },
-      {
-        key: `ucl${suffix}`,
-        label: `${channel} 95% 上限`,
-        unit: "µM",
-        sourceUnit: "µM",
-        scale: "log",
-      },
-      {
-        key: `pic50${suffix}`,
-        label: `${channel} pIC50`,
-        scale: "linear",
-      },
-      {
-        key: `hill${suffix}`,
-        label: `${channel} Hill 系数`,
-        scale: "linear",
-      },
-      {
-        key: `margin${suffix}`,
-        label: `${channel} Margin`,
-        scale: "log",
-      },
-    ]),
-  ];
-
-  /** One ECG reading: RR and QT as measured, QTc as the source printed it (ms). */
-
-  /** Honig 1993 Table 2, JAMA 269, p. 1516 (PDF 4): the six subjects as printed. */
-  const honigSubjects = [
-    {
-      subject: 1,
-      baseline: { rr: 750, qt: 350, qtc: 404 },
-      alone: { rr: 1071, qt: 418, qtc: 404 },
-      ketoconazole: { rr: 833, qt: 440, qtc: 482 },
-    },
-    {
-      subject: 2,
-      baseline: { rr: 1000, qt: 390, qtc: 390 },
-      alone: { rr: 857, qt: 375, qtc: 405 },
-      ketoconazole: { rr: 833, qt: 440, qtc: 482 },
-    },
-    {
-      subject: 3,
-      baseline: { rr: 769, qt: 369, qtc: 421 },
-      alone: { rr: 760, qt: 363, qtc: 416 },
-      ketoconazole: { rr: 750, qt: 430, qtc: 497 },
-    },
-    {
-      subject: 4,
-      baseline: { rr: 939, qt: 378, qtc: 390 },
-      alone: { rr: 780, qt: 370, qtc: 419 },
-      ketoconazole: { rr: 1000, qt: 440, qtc: 440 },
-    },
-    {
-      subject: 5,
-      baseline: { rr: 1072, qt: 412, qtc: 398 },
-      alone: { rr: 1154, qt: 436, qtc: 406 },
-      ketoconazole: { rr: 1000, qt: 460, qtc: 460 },
-    },
-    {
-      subject: 6,
-      baseline: { rr: 800, qt: 396, qtc: 443 },
-      alone: { rr: 1034, qt: 451, qtc: 444 },
-      ketoconazole: { rr: 1111, qt: 576, qtc: 546 },
-    },
-  ];
-
-  /** The Mean±SEM row of Table 2, as printed ("402±165" is the source's own typo). */
-  const honigPrintedMeans = {
-    baseline: { rr: "888±55", qt: "383±9", qtc: "408±8" },
-    alone: { rr: "943±67", qt: "402±165", qtc: "416±6" },
-    ketoconazole: { rr: "921±56", qt: "464±23", qtc: "490±16" },
-  };
-
   /** Bazett: QTc = QT / √RR with RR in seconds; QT and RR in ms, QTc in ms. */
   function bazett(qt: number, rr: number) {
     if (![qt, rr].every(Number.isFinite) || qt <= 0 || rr <= 0)
@@ -1240,27 +816,11 @@ export const safety = (() => {
     return qt / Math.sqrt(rr / 1000);
   }
 
-  /** Mean and standard error of the mean (sample SD / √n), as the source's SEM. */
-  function meanSem(values: number[]) {
-    if (values.length < 2 || !values.every(Number.isFinite))
-      throw new Error("至少需要两个有限数值");
-    const mean =
-      values.reduce((sum: number, v: number) => sum + v, 0) / values.length;
-    const variance =
-      values.reduce((sum: number, v: number) => sum + (v - mean) ** 2, 0) /
-      (values.length - 1);
-    return { mean, sem: Math.sqrt(variance / values.length) };
-  }
-
   return {
     toMicromolar,
     safetyWindow,
     aucRatio,
-    hergMarginColumns,
-    honigSubjects,
-    honigPrintedMeans,
     bazett,
-    meanSem,
   };
 })();
 
@@ -1514,43 +1074,7 @@ Object.assign(organicChemistryModels, {
       };
     },
   }),
-  "route-ledger": lab<RouteData>({
-    validateData(data): asserts data is RouteData {
-      const object = (v: unknown): v is JsonObject =>
-        v !== null && typeof v === "object" && !Array.isArray(v);
-      const text = (v: unknown): v is string =>
-        typeof v === "string" && v.trim().length > 0;
-      const fraction = (v: unknown): v is number =>
-        isFiniteNumber(v) && v >= 0 && v <= 1;
-      function require(condition: unknown, field: string): asserts condition {
-        if (!condition) throw new Error(`路线数据 ${field} 无效`);
-      }
-      require(object(data), "ledger");
-      require(text(data.inputLabel), "inputLabel");
-      require(Array.isArray(data.routes) && data.routes.length > 0, "routes");
-      for (const route of data.routes) {
-        require(object(route) &&
-          text(route.title) &&
-          text(route.claimedText), "route");
-        require(fraction(route.claimed), "route.claimed");
-        require(Array.isArray(route.steps) && route.steps.length > 0, "steps");
-        for (const step of route.steps) {
-          require(object(step) && text(step.name) && text(step.note), "step");
-          require(fraction(step.yield), "step.yield");
-          require(step.assumed === undefined ||
-            typeof step.assumed === "boolean", "step.assumed");
-        }
-      }
-      const m = data.mass;
-      require(object(m) && text(m.title), "mass");
-      require(fraction(m.claimed), "mass.claimed");
-      for (const field of ["startFormula", "productFormula"]) {
-        require(text(m[field]), field);
-        positive(routeComparison.formulaWeight(m[field]), field);
-      }
-      for (const field of ["startGrams", "startMol", "productGrams"])
-        positive(m[field], field);
-    },
+  "route-ledger": labWithData("route", {
     inputs: (data) => [numberInput("assumed", data.inputLabel, 0, 100, 100, 1)],
 
     run({ assumed }: { assumed: number }, data) {

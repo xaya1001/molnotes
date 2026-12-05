@@ -8,19 +8,15 @@ import { labModels, modelInputs } from "../src/ui/models/catalog.ts";
 
 import {
   assumedKelvin,
-  closureRatio,
   ddG,
   derive,
   distribution,
   eeFromDdG,
   eeToEr,
-  erToEe,
   factor,
   kelvin,
   offered,
-  pointGap,
   toKcal,
-  winner,
 } from "../src/ui/models/organic-chemistry.ts";
 const baseFixture = JSON.parse(
   readFileSync(
@@ -102,24 +98,10 @@ test("the radical mathematics refuses zero factors, missing factors and unsuppor
   );
 });
 
-test("ring selection respects found-ratio direction and closure ratios reject zero", () => {
-  for (const [op, value, result] of [
-    ["=", 12, "exo"],
-    ["=", 0.2, "endo"],
-    ["<", 0.5, "endo"],
-    [">", 4, "exo"],
-  ] as const)
-    assert.equal(winner({ foundRatio: { op, value } }), result);
-  assert.equal(closureRatio({ main: 8, minor: 2 }), 4);
-  assert.throws(() => closureRatio({ main: 8, minor: 0 }));
-});
-
-test("ee: 99% is 99.5:0.5 and a 94:6 mixture is 88% ee", () => {
+test("ee: 99% is 99.5:0.5", () => {
   assert.deepEqual(eeToEr(99), { major: 99.5, minor: 0.5, ratio: 199 });
-  assert.equal(erToEe(94, 6), 88);
   assert.throws(() => eeToEr(100));
   assert.throws(() => eeToEr(-1));
-  assert.throws(() => erToEe(0, 6));
 });
 
 test("ΔΔG‡ = RT ln(er) at −20 °C and 25 °C", () => {
@@ -145,15 +127,6 @@ test("ee inverts ΔΔG‡, rises with the gap and falls with temperature", () =>
   assert.throws(() => eeFromDdG(-1, 298.15));
   assert.throws(() => kelvin(500));
   assert.throws(() => ddG(94, 0));
-});
-
-test("energy estimates distinguish supplied and assumed temperatures", () => {
-  const measured = pointGap({ ee: 80, celsius: 10 });
-  const assumed = pointGap({ ee: 80 });
-  assert.equal(measured.assumed, false);
-  assert.equal(measured.temperature, 283.15);
-  assert.equal(assumed.assumed, true);
-  assert.equal(assumed.temperature, assumedKelvin);
 });
 
 test("radical content controls preserve unrevealed predictions and source evidence separately", () => {

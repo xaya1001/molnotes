@@ -1,4 +1,4 @@
-import { topicBasePath } from "../../shared/topic-content.ts";
+import { topicBasePath } from "../../shared/topic-runtime.ts";
 export interface CatalogSite {
   slug: string;
   title: string;

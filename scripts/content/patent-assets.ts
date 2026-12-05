@@ -1,11 +1,15 @@
 import { validateMarkushChemistry } from "../../shared/patent-markush-chemistry.ts";
-import { isObject } from "../../shared/json.ts";
-import type { BodyRef, Assignment } from "../../shared/patent-contract.ts";
-import { moleculeToolkit } from "../../shared/molecule-toolkit.ts";
+import {
+  hasBodyText,
+  type BodyRef,
+  type Assignment,
+} from "../../shared/patent-contract.ts";
+import { moleculeToolkit } from "../molecule-toolkit.ts";
 import { patentBlocks } from "../../shared/patent-contract.ts";
 import type { TopicContent } from "../../src/ui/topic/content.ts";
 import type { UnitAsset } from "./content-files.ts";
 import { readFile } from "node:fs/promises";
+import { validateTopicSmiles } from "./topic-validation.ts";
 let toolkit: Awaited<ReturnType<typeof moleculeToolkit>> | undefined;
 const checked = new Set<string>();
 export async function validatePatentAssets(
@@ -56,11 +60,7 @@ export async function validatePatentAssets(
         if (field.kind === "body") {
           const bodyRef = value as BodyRef;
           const body = await json(bodyRef.url);
-          if (
-            !isObject(body) ||
-            !Object.hasOwn(body, bodyRef.key) ||
-            typeof body[bodyRef.key] !== "string"
-          )
+          if (!hasBodyText(body, bodyRef.key))
             throw new Error(
               `${where}: body key ${bodyRef.key} missing from ${bodyRef.url}`,
             );
@@ -85,24 +85,11 @@ export async function validatePatentAssets(
               checked.add(cache);
             }
           }
-        if (field.kind === "smiles" && value) {
-          const cache = `smiles:${value}`;
-          if (!checked.has(cache)) {
-            toolkit ??= await moleculeToolkit();
-            let mol;
-            try {
-              mol = toolkit.get_mol(value as string);
-              if (!mol?.is_valid()) throw new Error();
-            } catch {
-              throw new Error(
-                `${where}: invalid SMILES in ${field.key}/${record.id}`,
-              );
-            } finally {
-              mol?.delete();
-            }
-            checked.add(cache);
-          }
-        }
+        if (field.kind === "smiles" && value)
+          await validateTopicSmiles(
+            value as string,
+            `${where}: invalid SMILES in ${field.key}/${record.id}`,
+          );
       }
   for (const set of Object.values(data.claims ?? {}))
     for (const claim of set.claims) {

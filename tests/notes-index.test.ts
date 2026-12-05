@@ -1,5 +1,5 @@
 import type { TestContext } from "node:test";
-import { moleculeToolkit } from "../shared/molecule-toolkit.ts";
+import { moleculeToolkit } from "../scripts/molecule-toolkit.ts";
 import { noteTerms, notesSearchIndex } from "../shared/notes-reading.ts";
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -281,6 +281,7 @@ async function compile(root: string, assetExists = () => false) {
       ...notes.map((n) => n.path),
     ]),
     assetExists,
+    loadMoleculeToolkit: moleculeToolkit,
   });
 }
 test("a chemical name compiles with its stereochemical prefix in emphasis", async (t) => {

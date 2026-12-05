@@ -10,13 +10,13 @@ import type { ExerciseAnswer } from "./topic/content.ts";
 import { api } from "./api.ts";
 import { topicBase, type CatalogSite } from "./catalog.ts";
 import type { IndexedTopic } from "../../shared/topic-index.ts";
-import { isObject, RECORD_VERSION } from "../contracts/records.ts";
+import {
+  isObject,
+  RECORD_VERSION,
+  type TopicRecordsBase,
+} from "../contracts/records.ts";
 
-/**
- * `none`: nothing recorded yet; `outdated`: saved before the unified record
- * format (no `diagnostic` or another version); `unreadable`: not JSON, or a field of the wrong type.
- */
-export type SiteRecordState = "none" | "ok" | "outdated" | "unreadable";
+export type SiteRecordState = "none" | "ok" | "unreadable";
 
 /** One topic's records, limited to chapters and questions the topic has now. */
 export interface SiteTopicRecords {
@@ -85,17 +85,17 @@ function empty(slug: string, state: SiteRecordState): SiteTopicRecords {
   };
 }
 
-function parse(topic: IndexedTopic, raw: string | null): SiteTopicRecords {
-  if (raw === null) return empty(topic.slug, "none");
-  let value: unknown;
-  try {
-    value = JSON.parse(raw);
-  } catch {
+function summarizeRecords(
+  topic: IndexedTopic,
+  value: unknown,
+): SiteTopicRecords {
+  if (value === undefined) return empty(topic.slug, "none");
+  if (
+    !isObject(value) ||
+    value.version !== RECORD_VERSION ||
+    !isObject(value.diagnostic)
+  )
     return empty(topic.slug, "unreadable");
-  }
-  if (!isObject(value)) return empty(topic.slug, "unreadable");
-  if (value.version !== RECORD_VERSION || !isObject(value.diagnostic))
-    return empty(topic.slug, "outdated");
   const { complete, bookmarks, notes, answers } = value;
   if (
     !isStringList(complete) ||
@@ -171,12 +171,7 @@ function parse(topic: IndexedTopic, raw: string | null): SiteTopicRecords {
 export function readSiteRecords(topics: readonly IndexedTopic[]): SiteRecords {
   return {
     topics: topics.map((topic) =>
-      parse(
-        topic,
-        snapshot.topics[topic.slug] === undefined
-          ? null
-          : JSON.stringify(snapshot.topics[topic.slug]),
-      ),
+      summarizeRecords(topic, snapshot.topics[topic.slug]),
     ),
     storageError: readError,
   };
@@ -218,13 +213,13 @@ export function readChapterProgress(site: CatalogSite) {
     return { ...chapterProgress(site.chapterIds, []), error: readError };
   if (value === undefined)
     return { ...chapterProgress(site.chapterIds, []), error: "" };
-  if (!isObject(value) || !isStringList(value.complete))
+  if (
+    !isObject(value) ||
+    value.version !== RECORD_VERSION ||
+    !isObject(value.diagnostic) ||
+    !isStringList(value.complete)
+  )
     return { ...chapterProgress(site.chapterIds, []), error: "记录无法读取" };
-  if (value.version !== RECORD_VERSION || !isObject(value.diagnostic))
-    return {
-      ...chapterProgress(site.chapterIds, []),
-      error: "记录是旧格式，请打开专题更新",
-    };
   return { ...chapterProgress(site.chapterIds, value.complete), error: "" };
 }
 
@@ -257,6 +252,9 @@ export function sectionHref(
   return href;
 }
 
-export function updateTopicSnapshot(slug: string, value: unknown) {
-  snapshot.topics = { ...snapshot.topics, [slug]: value };
+export function updateTopicSnapshot(slug: string, value: TopicRecordsBase) {
+  snapshot.topics = {
+    ...snapshot.topics,
+    [slug]: { ...value, version: RECORD_VERSION },
+  };
 }

@@ -6,9 +6,8 @@ import {
   blockSearchText,
   chapterRoutePath,
   topicBasePath,
-  validateTopicContent,
   topicExercises,
-} from "./topic-content.ts";
+} from "./topic-runtime.ts";
 
 export interface IndexedTopic {
   slug: string;
@@ -52,7 +51,7 @@ function chapterSearchText(chapter: TopicChapter, content: TopicContent) {
 }
 
 /** The explanation a review shows: `explanation`, else the correct option's. */
-export function quizExplanation(question: {
+function quizExplanation(question: {
   answer: number;
   explanation?: string;
   optionExplanations?: string[];
@@ -65,12 +64,10 @@ interface TopicSite {
   slug: string;
   title: string;
   group?: string;
-  content: unknown;
+  content: TopicContent;
 }
 
-function reviewIndex(
-  topics: (Omit<TopicSite, "content"> & { content: TopicContent })[],
-): Omit<TopicIndex, "search"> {
+function reviewIndex(topics: TopicSite[]): Omit<TopicIndex, "search"> {
   const chapters: IndexedTopic[] = [];
   const quiz: IndexedQuestion[] = [];
   for (const site of topics) {
@@ -107,25 +104,15 @@ function reviewIndex(
   return { chapters, quiz };
 }
 
-function checkedSites(topics: TopicSite[]) {
-  return topics.map((site) => ({
-    ...site,
-    content: validateTopicContent(
-      site.content,
-      `sites/${site.slug}/content.json`,
-    ),
-  }));
-}
 export function buildReviewIndex(
   topics: TopicSite[],
 ): Omit<TopicIndex, "search"> {
-  return reviewIndex(checkedSites(topics));
+  return reviewIndex(topics);
 }
 export function buildTopicIndex(topics: TopicSite[]): TopicIndex {
-  const checked = checkedSites(topics);
   return {
-    ...reviewIndex(checked),
-    search: checked.flatMap((site) =>
+    ...reviewIndex(topics),
+    search: topics.flatMap((site) =>
       site.content.chapters.map((chapter) => ({
         slug: site.slug,
         chapterId: chapter.id,

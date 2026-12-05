@@ -1,19 +1,12 @@
 import { isObject, isFiniteNumber } from "../../shared/json.ts";
 import { createHash } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
-import { problemField, topicProblems } from "../../src/ui/topic/problem.ts";
-import { patentRecordFields } from "../../src/ui/topic/patent-records.ts";
 import {
   createRecordCodec,
   RECORD_VERSION,
 } from "../../src/contracts/records.ts";
-import {
-  exerciseField,
-  matrixField,
-  choiceQuestions,
-  pathField,
-} from "../../src/ui/topic/exercise.ts";
-import { topicExercises } from "../../shared/topic-content.ts";
+import { topicExercises } from "../../shared/topic-runtime.ts";
+import { topicRecordOptions } from "../../src/ui/topic/record-fields.ts";
 import type { TopicContent } from "../../src/ui/topic/content.ts";
 import type { LoadedSnapshot } from "./content-cache.ts";
 
@@ -30,19 +23,9 @@ interface NotesRecord {
 }
 
 export function topicRecordsCodec(content: TopicContent) {
-  const exercises = topicExercises(content);
-  return createRecordCodec({
-    chapterIds: content.chapters.map((c) => c.id),
-    quiz: choiceQuestions(content.quiz ?? [], exercises),
-    diagnostic: content.placement ?? content.quiz ?? [],
-    extras: {
-      ...patentRecordFields(content),
-      problems: problemField(topicProblems(content)),
-      exercises: exerciseField(exercises),
-      matrices: matrixField(exercises),
-      ...(content.paths ? { path: pathField(content.paths) } : {}),
-    },
-  });
+  return createRecordCodec(
+    topicRecordOptions(content, topicExercises(content)),
+  );
 }
 function parseNotesRecords(value: unknown) {
   if (!isObject(value)) throw new Error("阅读记录格式错误");

@@ -1,7 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  concentrationSpan,
   chengPrusoff,
   hill,
   pIC50,
@@ -45,13 +44,4 @@ test("free concentration cannot exceed total and rejects invalid fractions", () 
   near(freeConcentration(1000, 0.01), 10);
   near(freeConcentration(1000, 0), 0);
   assert.throws(() => freeConcentration(1000, 1.1));
-});
-
-const round = (value: number, digits: number) => Number(value.toFixed(digits));
-
-test("Hill curves: 10% to 90% inhibition spans 81-fold at h = 1 and 4.3-fold at h = 3", () => {
-  near(concentrationSpan(0.1, 0.9), 81);
-  assert.equal(round(concentrationSpan(0.1, 0.9, 3), 1), 4.3);
-  assert.throws(() => concentrationSpan(0.9, 0.1));
-  assert.throws(() => concentrationSpan(0.1, 0.9, 0));
 });

@@ -1,6 +1,7 @@
 import { layoutProblems } from "./molecule-layout.ts";
 import {
   computeDefaultCoords,
+  parseSmiles,
   type ChemicalToolkit as MainModule,
   type ChemicalMolecule as Mol,
 } from "./chemical-toolkit.ts";
@@ -11,11 +12,6 @@ export type SchemeToolkit = Pick<
   MainModule,
   "get_mol" | "get_qmol" | "MolList" | "get_mcs_as_smarts"
 >;
-function parse(toolkit: Pick<MainModule, "get_mol">, smiles: string) {
-  const mol = toolkit.get_mol(smiles);
-  if (!mol) throw new Error("Invalid SMILES");
-  return mol;
-}
 export function mappedDummies(mol: Pick<Mol, "get_v3Kmolblock">) {
   const atoms = mol
     .get_v3Kmolblock()
@@ -46,7 +42,7 @@ export function alignScheme(toolkit: SchemeToolkit, route: SynthesisRoute) {
     for (const [index, step] of route.steps.entries()) {
       for (const compound of [...step.reactants, ...step.products]) {
         if (saved.has(compound.number)) continue;
-        let mol = parse(toolkit, compound.smiles);
+        let mol = parseSmiles(toolkit, compound.smiles);
         saved.set(compound.number, mol);
         if (!mol.has_coords()) computeDefaultCoords(mol);
         if (!reference) {
@@ -95,7 +91,7 @@ export function alignScheme(toolkit: SchemeToolkit, route: SynthesisRoute) {
           }
         } catch {
           mol.delete();
-          mol = parse(toolkit, defaultLayout);
+          mol = parseSmiles(toolkit, defaultLayout);
           // Preserve the default graph geometry, keeping its shared core's
           // orientation where a rigid alignment gives a clean drawing.
           if (smarts) {
@@ -110,11 +106,11 @@ export function alignScheme(toolkit: SchemeToolkit, route: SynthesisRoute) {
               );
               if (layoutProblems(toolkit, mol.get_v3Kmolblock()).length) {
                 mol.delete();
-                mol = parse(toolkit, defaultLayout);
+                mol = parseSmiles(toolkit, defaultLayout);
               }
             } catch {
               mol.delete();
-              mol = parse(toolkit, defaultLayout);
+              mol = parseSmiles(toolkit, defaultLayout);
             }
           }
           saved.set(compound.number, mol);
@@ -138,7 +134,7 @@ export function alignScheme(toolkit: SchemeToolkit, route: SynthesisRoute) {
 }
 
 function canonical(toolkit: Pick<MainModule, "get_mol">, smiles: string) {
-  const mol = parse(toolkit, smiles);
+  const mol = parseSmiles(toolkit, smiles);
   try {
     return mol.get_smiles();
   } finally {
@@ -151,18 +147,21 @@ export function substituteProduct(
   template: string,
   groups: Record<string, string>,
 ) {
-  let current = parse(toolkit, template.replace(/\[\*:(\d+)\]/g, "[$1*]"));
+  let current = parseSmiles(
+    toolkit,
+    template.replace(/\[\*:(\d+)\]/g, "[$1*]"),
+  );
   try {
     for (const [key, value] of Object.entries(groups)) {
       const abbreviation = Object.entries(abbreviationFragments).find(
         ([name]) => name === value,
       )?.[1];
       let fragment = abbreviation ?? value;
-      let side = parse(toolkit, fragment);
+      let side = parseSmiles(toolkit, fragment);
       if (!mappedDummies(side).length) {
         side.delete();
         fragment = `*${fragment}`;
-        side = parse(toolkit, fragment);
+        side = parseSmiles(toolkit, fragment);
       }
       const reaction = toolkit.get_rxn(
         `[${key}#0:1]-[*:2].[#0:3]-[*:4]>>[*:2]-[*:4]`,
@@ -192,7 +191,7 @@ export function substituteProduct(
           try {
             const product = group.at(0)!;
             try {
-              const next = parse(toolkit, product.get_smiles());
+              const next = parseSmiles(toolkit, product.get_smiles());
               current.delete();
               current = next;
             } finally {
@@ -220,7 +219,7 @@ export function validateScopeProducts(
   scope: SubstrateScope,
   where: string,
 ) {
-  const template = parse(toolkit, scope.scheme.products[0].smiles);
+  const template = parseSmiles(toolkit, scope.scheme.products[0].smiles);
   try {
     const dummies = mappedDummies(template);
     const maps = dummies.map((d) => String(d.map)).sort();
@@ -259,20 +258,4 @@ export function validateScopeProducts(
       );
     }
   }
-}
-export function validateSchemeCompounds(
-  toolkit: MainModule,
-  route: SynthesisRoute,
-  where: string,
-) {
-  const compounds = new Map<string, string>();
-  for (const step of route.steps)
-    for (const mol of [...step.reactants, ...step.products]) {
-      const value = canonical(toolkit, mol.smiles);
-      if (compounds.has(mol.number) && compounds.get(mol.number) !== value)
-        throw new Error(
-          `${where}: compound ${mol.number} names different structures`,
-        );
-      compounds.set(mol.number, value);
-    }
 }

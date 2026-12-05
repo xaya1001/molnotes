@@ -10,6 +10,7 @@ import type {
   LibraryFigureRender,
 } from "../../shared/chemical-library/types.ts";
 import type { FigureGeometry } from "../../shared/chemical-library/geometry.ts";
+import { publishedCardPlans } from "../../shared/chemical-library/published-card-plans.ts";
 import { figureViewKey } from "../../shared/chemical-library/views.ts";
 import type { UnitAsset } from "./content-files.ts";
 import { sha256 } from "../../shared/assets.ts";
@@ -187,6 +188,9 @@ export async function prepareFigureViews(
         width: prepared.width ?? prepared.geometry!.width,
         height: prepared.height ?? prepared.geometry!.height,
         minimumScale: prepared.minimumScale ?? prepared.geometry!.minimumScale,
+        ...(library[reference.ref].kind === "figure" && !reference.frame
+          ? { cardPlans: publishedCardPlans(bytes) }
+          : {}),
         diagnostics,
         ...(diagnosticMarks ? { diagnosticMarks } : {}),
       };

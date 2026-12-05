@@ -3,6 +3,7 @@ import {
   validateAbbreviations,
   abbreviationFragments,
 } from "./molecule-abbreviations.ts";
+import { requireText as text } from "./json.ts";
 import { isObject } from "./json.ts";
 
 export interface SchemeCompound extends MoleculeData {
@@ -68,12 +69,6 @@ export function rGroupLabel(map: number) {
 }
 function requireValue(ok: unknown, where: string): asserts ok {
   if (!ok) throw new Error(where);
-}
-function text(value: unknown, where: string): asserts value is string {
-  requireValue(
-    typeof value === "string" && value.trim(),
-    `${where} must be text`,
-  );
 }
 export function validateReactionStep(
   value: unknown,

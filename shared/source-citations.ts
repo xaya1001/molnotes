@@ -28,7 +28,7 @@ const idPattern = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const citationPattern =
   /^src:([a-z0-9]+(?:-[a-z0-9]+)*)(?:#(?:([1-9]\d*)(?:-([1-9]\d*))?(?:&print=([0-9A-Za-z]+))?(?:&rect=((?:\d+(?:\.\d+)?,){3}\d+(?:\.\d+)?))?|ch=([1-9]\d*(?:\.[1-9]\d*)*)(?:&sec=([1-9]\d*(?:\.[1-9]\d*)*))?))?$/;
 /** A PDF citation shows at most this many cited pages; longer readings are cited in parts. */
-export const maxCitedPages = 60;
+const maxCitedPages = 60;
 
 const text = (value: unknown): value is string =>
   typeof value === "string" && value.trim() !== "";

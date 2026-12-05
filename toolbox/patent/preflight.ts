@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Authoring checks in addition to the authoritative content build validation.
 import type { TopicContent } from "../../src/ui/topic/content.ts";
-import type { BodyRef } from "../../shared/patent-contract.ts";
+import { hasBodyText, type BodyRef } from "../../shared/patent-contract.ts";
 import fs from "node:fs/promises";
 import {
   readChemicalLibrary,
@@ -51,7 +51,7 @@ for (const [id, collection] of Object.entries(
       }
       try {
         const text = JSON.parse(await fs.readFile(file, "utf8"));
-        if (typeof text[body.key] !== "string")
+        if (!hasBodyText(text, body.key))
           errors.push(`${id}/${record.id}: missing body key ${body.key}`);
       } catch (error) {
         errors.push(`${id}/${record.id}: ${(error as Error).message}`);

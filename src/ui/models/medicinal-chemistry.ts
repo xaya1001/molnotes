@@ -7,19 +7,20 @@ type OralParameters = {
   ka: number;
   tau: number;
 };
-type PrintedReading = { raw: string; system?: string };
-type LeadReading = {
-  pde5: PrintedReading[];
-  pde3: string;
-  pde6?: PrintedReading;
-  logD?: string;
-  where: string;
-};
-import { isObject } from "../../../shared/json.ts";
-import type { CorrelationData, AtpSelectivityData } from "./data.ts";
-import { lab, type LabEntry } from "./model.ts";
+import {
+  apparentKi as competitiveApparentKi,
+  competitiveIC50,
+  kobs,
+  occupancy,
+  residence,
+} from "./kinetics.ts";
+import { lab, labWithData, rangeInput, type LabEntry } from "./model.ts";
 import type { LabInput, LabResult } from "./model.ts";
 import { defineDataTable, withAlternateValues } from "../data/values.ts";
+function kiFromIC50(ic50: number, substrateOverKm: number) {
+  return ic50 / (1 + substrateOverKm);
+}
+
 /** nM throughout. Reversible competitive inhibition, equilibrium, negligible ligand depletion. */
 export function chengPrusoff(ic50: number, substrateOverKm: number) {
   if (
@@ -29,7 +30,7 @@ export function chengPrusoff(ic50: number, substrateOverKm: number) {
     substrateOverKm < 0
   )
     throw new Error("IC50 必须大于 0，[S]/Km 必须非负且有限");
-  return ic50 / (1 + substrateOverKm);
+  return kiFromIC50(ic50, substrateOverKm);
 }
 
 /** Empirical increasing response; concentration and midpoint use the same unit. */
@@ -99,72 +100,9 @@ export function freeConcentration(total: number, fraction: number) {
   return total * fraction;
 }
 
-/** How many times higher the larger value is than the smaller one; both in the same unit. */
-export function foldChange(a: number, b: number) {
-  if (![a, b].every((x) => Number.isFinite(x) && x > 0))
-    throw new Error("两个值都必须是正的有限数");
-  return Math.max(a, b) / Math.min(a, b);
-}
-
-/** |ΔpIC50| between two potencies in the same unit. */
-export function deltaPIC50(a: number, b: number) {
-  return Math.log10(foldChange(a, b));
-}
-
-/**
- * Ratio of the inhibitor concentrations at two inhibition levels on a Hill
- * curve, `100 / (1 + (IC50/[I])^h)`; the levels are fractions between 0 and 1.
- */
-export function concentrationSpan(low: number, high: number, slope = 1) {
-  if (!(0 < low && low < high && high < 1) || !(slope > 0))
-    throw new Error("抑制分数须满足 0 < 低 < 高 < 1，Hill 系数须大于 0");
-  return (high / (1 - high) / (low / (1 - low))) ** (1 / slope);
-}
-
-/** AUC after an intravenous dose from clearance: mg/kg and mL/min/kg in, h·µg/mL out. */
-export function aucFromClearance(
-  doseMgPerKg: number,
-  clearanceMlPerMinPerKg: number,
-) {
-  if (![doseMgPerKg, clearanceMlPerMinPerKg].every((x) => x > 0))
-    throw new Error("剂量与清除率必须为正");
-  return (doseMgPerKg * 1000) / (clearanceMlPerMinPerKg * 60);
-}
-
-/** Oral bioavailability as a fraction, from the dose-normalised AUCs of the two routes. */
-export function bioavailability(
-  aucOral: number,
-  doseOral: number,
-  aucIv: number,
-  doseIv: number,
-) {
-  if (![aucOral, doseOral, aucIv, doseIv].every((x) => x > 0))
-    throw new Error("AUC 与剂量必须为正");
-  return aucOral / doseOral / (aucIv / doseIv);
-}
-
-const range = (
-  id: string,
-  label: string,
-  min: number,
-  max: number,
-  step: number,
-  value: number,
-  unit?: string,
-): LabInput => ({
-  id,
-  label,
-  kind: "number",
-  control: "range",
-  min,
-  max,
-  step,
-  default: value,
-  ...(unit ? { unit } : {}),
-});
 export const medicinalChemistryModels: Record<string, LabEntry> = {
   "data-literacy-constants": lab({
-    inputs: [range("ratio", "底物与 Km 比值", 0, 20, 0.5, 1)],
+    inputs: [rangeInput("ratio", "底物与 Km 比值", 0, 20, 0.5, 1)],
     run({ ratio }: { ratio: number }) {
       return {
         summary: `固定 Ki = 10 nM；IC50 = ${(10 * (1 + ratio)).toFixed(1)} nM；反算 Ki = ${chengPrusoff(10 * (1 + ratio), ratio).toFixed(1)} nM。`,
@@ -183,9 +121,9 @@ export const medicinalChemistryModels: Record<string, LabEntry> = {
   }),
   "data-literacy-error": lab({
     inputs: [
-      range("b", "B 的 IC50", 3, 30, 1, 5, "nM"),
-      range("n", "独立重复次数", 2, 30, 1, 3),
-      range("sd", "pIC50 标准差", 0.05, 0.5, 0.05, 0.2),
+      rangeInput("b", "B 的 IC50", 3, 30, 1, 5, "nM"),
+      rangeInput("n", "独立重复次数", 2, 30, 1, 3),
+      rangeInput("sd", "pIC50 标准差", 0.05, 0.5, 0.05, 0.2),
     ],
     run({ b, n, sd }: { b: number; n: number; sd: number }) {
       const r = comparePotency(3, b, sd, sd, n, n);
@@ -196,9 +134,9 @@ export const medicinalChemistryModels: Record<string, LabEntry> = {
   }),
   "data-literacy-dose-response": lab({
     inputs: [
-      range("slope", "Hill 系数", 0.5, 4, 0.5, 1),
-      range("midpoint", "效应中点", 1, 100, 1, 10, "nM"),
-      range("maximum", "最大效应", 20, 100, 10, 100, "%"),
+      rangeInput("slope", "Hill 系数", 0.5, 4, 0.5, 1),
+      rangeInput("midpoint", "效应中点", 1, 100, 1, 10, "nM"),
+      rangeInput("maximum", "最大效应", 20, 100, 10, 100, "%"),
     ],
     run({
       slope,
@@ -226,8 +164,8 @@ export const medicinalChemistryModels: Record<string, LabEntry> = {
   }),
   "data-literacy-in-vivo": lab({
     inputs: [
-      range("total", "总血浆浓度", 100, 3000, 100, 1000, "nM"),
-      range("fu", "游离分数", 1, 100, 1, 1, "%"),
+      rangeInput("total", "总血浆浓度", 100, 3000, 100, 1000, "nM"),
+      rangeInput("fu", "游离分数", 1, 100, 1, 1, "%"),
     ],
     run({ total, fu }: { total: number; fu: number }) {
       return {
@@ -440,60 +378,7 @@ export function columnCorrelation(
   return spearman(pairs);
 }
 
-/** How many times larger `to` is than `from` for one column; undefined when either is missing or censored. */
-export function assayFoldChange(
-  from: Parameters<typeof exact>[0],
-  to: Parameters<typeof exact>[0],
-  key: string,
-) {
-  const left = exact(from, key);
-  const right = exact(to, key);
-  if (left === undefined || right === undefined || left === 0) return undefined;
-  return right / left;
-}
-
-medicinalChemistryModels["assay-correlation"] = lab<CorrelationData>({
-  validateData(data): asserts data is CorrelationData {
-    const text = (v: unknown): v is string =>
-      typeof v === "string" && v.trim().length > 0;
-    if (
-      !isObject(data) ||
-      !Array.isArray(data.columns) ||
-      !Array.isArray(data.rows)
-    )
-      throw new Error("缺少相关性数据表");
-    const table = defineDataTable({
-      ...data,
-      columns: data.columns,
-      rows: data.rows,
-    });
-    if (!table.columns.every((c) => text(c.key) && text(c.label)))
-      throw new Error("相关性数据列须有键名和标签");
-    const keys = new Set<unknown>(table.columns.map((c) => c.key));
-    const config = data.correlation;
-    if (
-      !isObject(config) ||
-      !keys.has(config.defaultX) ||
-      !keys.has(config.defaultY)
-    )
-      throw new Error("相关性默认轴须指向数据列");
-    const cohort = config.cohort;
-    if (
-      !isObject(cohort) ||
-      !Array.isArray(cohort.keys) ||
-      cohort.keys.length < 2 ||
-      new Set(cohort.keys).size !== cohort.keys.length ||
-      !cohort.keys.every((k: string) => keys.has(k)) ||
-      !text(cohort.description)
-    )
-      throw new Error("共同样本组须有至少两个唯一数据列及说明");
-    if (
-      !isObject(data.alternates) ||
-      !text(data.alternates!.alternate) ||
-      !text(data.alternates!.listed)
-    )
-      throw new Error("相关性比较须提供两套来源标签");
-  },
+medicinalChemistryModels["assay-correlation"] = labWithData("correlation", {
   inputs: (data) => [
     {
       id: "x",
@@ -544,7 +429,7 @@ medicinalChemistryModels["assay-correlation"] = lab<CorrelationData>({
     const text =
       agreedOnly === "yes"
         ? `Spearman ρ = ${rho(corr(table.rows.filter((row) => !Object.values(row.values).some((cell) => cell.alternate))))}，不受上面取值的影响。`
-        : // validateData requires both source labels.
+        : // The content build requires both source labels.
           `Spearman ρ：${table.alternates!.alternate} ${rho(corr(withAlternateValues(table.rows)))}；${table.alternates!.listed} ${rho(corr(table.rows))}。`;
     return {
       summary:
@@ -558,54 +443,11 @@ medicinalChemistryModels["assay-correlation"] = lab<CorrelationData>({
 // The topic content data holds every printed value with its source; these
 // pure functions retain the arithmetic used to prepare its tables.
 
-const MONOISOTOPIC: Record<string, number> = {
-  C: 12,
-  H: 1.00782503207,
-  N: 14.0030740048,
-  O: 15.99491461956,
-  S: 31.972071,
-  Cl: 34.96885268,
-};
-const AVERAGE: Record<string, number> = {
-  C: 12.011,
-  H: 1.008,
-  N: 14.007,
-  O: 15.999,
-  S: 32.06,
-  Cl: 35.45,
-};
-
-/** `C49H60ClN9O8S2` as element counts. */
-export function parseFormula(formula: string) {
-  const counts: Record<string, number> = {};
-  for (const [, element, count] of formula.matchAll(/([A-Z][a-z]?)(\d*)/g)) {
-    if (!(element in AVERAGE))
-      throw new Error(`Unknown element in ${formula}: ${element}`);
-    counts[element] = (counts[element] ?? 0) + (count ? Number(count) : 1);
-  }
-  return counts;
+/** Teaching models. Monoprotic solute; ionized species do not partition into octanol. */
+function logD(logP: number, pKa: number, pH: number, kind: string) {
+  const x = kind === "acid" ? pH - pKa : pKa - pH;
+  return logP - (Math.max(0, x) + Math.log10(1 + 10 ** -Math.abs(x)));
 }
-function mass(formula: string, table: Record<string, number>) {
-  return Object.entries(parseFormula(formula)).reduce(
-    (sum, [element, count]) => sum + table[element] * count,
-    0,
-  );
-}
-export const monoisotopicMass = (formula: string) =>
-  mass(formula, MONOISOTOPIC);
-export const averageMass = (formula: string) => mass(formula, AVERAGE);
-
-/** Cooperativity as Gadd defines it: Kd of MZ1 for VCB over Kd of VCB for the MZ1–bromodomain complex. */
-export const alphaFromKd = (binaryKd: number, ternaryKd: number) =>
-  binaryKd / ternaryKd;
-/** How many times the larger of two values is the smaller. */
-export const fold = (a: number, b: number) => Math.max(a, b) / Math.min(a, b);
-/** Share of a theoretical amount, in percent: `mg` of a product of molar mass `mw` against `umol` of the limiting reagent. */
-export const percentOfLimiting = (mg: number, mw: number, umol: number) =>
-  (100 * ((mg / mw) * 1000)) / umol;
-/** AB-MPS as Edmondson writes it: |cLogD − 3| + aromatic rings + rotatable bonds. */
-export const abMps = (clogd: number, nar: number, nrotb: number) =>
-  Math.abs(clogd - 3) + nar + nrotb;
 
 export const designMath = (() => {
   /** IC50 in nM. The logarithm always uses a molar concentration. */
@@ -637,12 +479,7 @@ export const designMath = (() => {
   function baseLogD(logP: number, pKa: number, pH: number) {
     if (![logP, pKa, pH].every(Number.isFinite))
       throw new RangeError("logP、pKa 与 pH 必须是有限数值");
-    const exponent = pKa - pH;
-    const correction =
-      exponent > 0
-        ? exponent + Math.log10(1 + 10 ** -exponent)
-        : Math.log10(1 + 10 ** exponent);
-    return logP - correction;
+    return logD(logP, pKa, pH, "base");
   }
 
   return { pIC50, ligandEfficiency, lipophilicEfficiency, baseLogD };
@@ -692,9 +529,9 @@ medicinalChemistryModels["design-efficiency"] = lab({
 });
 medicinalChemistryModels["design-pka"] = lab({
   inputs: [
-    range("pKa", "共轭酸 pKa", 3, 12, 0.1, 9),
-    range("logP", "中性形式 logP", -1, 6, 0.1, 3),
-    range("pH", "pH", 1, 10, 0.1, 7.4),
+    rangeInput("pKa", "共轭酸 pKa", 3, 12, 0.1, 9),
+    rangeInput("logP", "中性形式 logP", -1, 6, 0.1, 3),
+    rangeInput("pH", "pH", 1, 10, 0.1, 7.4),
   ],
   run({ pKa, logP, pH }: { pKa: number; logP: number; pH: number }) {
     return {
@@ -703,6 +540,14 @@ medicinalChemistryModels["design-pka"] = lab({
   },
 });
 
+function bindingFreeEnergy(
+  kdMolar: number,
+  temperature: number,
+  gasConstant: number,
+) {
+  return gasConstant * temperature * Math.log(kdMolar);
+}
+
 export const drugActionMath = (() => {
   /** Teaching models: free concentrations in nM, time in minutes, energy in kcal/mol.
    * Equilibrium models assume one homogeneous site and negligible ligand depletion.
@@ -710,17 +555,11 @@ export const drugActionMath = (() => {
    */
   const R = 0.00198720425864083;
   const TEMPERATURE = 298;
-  function occupancy(concentration: number, kd: number) {
-    return concentration / (kd + concentration);
-  }
   function hill(concentration: number, ec50: number, emax: number, n: number) {
     return (emax * concentration ** n) / (ec50 ** n + concentration ** n);
   }
   function doseRatio(antagonist: number, kb: number) {
     return 1 + antagonist / kb;
-  }
-  function competitiveIC50(ki: number, substrateKm: number) {
-    return ki * (1 + substrateKm);
   }
   /** Pure noncompetitive inhibition: equal affinity for E and ES. */
   function noncompetitiveIC50(ki: number) {
@@ -728,13 +567,7 @@ export const drugActionMath = (() => {
   }
   /** Apparent Ki of a reversible competitive inhibitor: Kd(1 + [S]/Km), [S] and Km in the same unit. */
   function apparentKi(kd: number, km: number, substrate: number) {
-    return kd * (1 + substrate / km);
-  }
-  function kiFromIC50(ic50: number, substrateKm: number) {
-    return ic50 / (1 + substrateKm);
-  }
-  function kobs(inhibitor: number, ki: number, kinact: number) {
-    return (kinact * inhibitor) / (ki + inhibitor);
+    return competitiveApparentKi(kd, substrate, km);
   }
   function remainingActivity(time: number, rate: number) {
     return Math.exp(-rate * time);
@@ -782,9 +615,6 @@ export const drugActionMath = (() => {
   function halfLife(rate: number) {
     return rate === 0 ? Infinity : Math.LN2 / rate;
   }
-  function residenceTime(koff: number) {
-    return 1 / koff;
-  }
   /** Inclusive thresholds: target >=90%, off-target <=10%; 81-fold is one point. */
   function selectivityWindow(targetKd: number, offKd: number) {
     const lower = 9 * targetKd;
@@ -803,7 +633,7 @@ export const drugActionMath = (() => {
   }
   /** Standard state 1 mol/L: ln(Kd / 1 M). Input nM is converted to M. */
   function freeEnergy(kd: number) {
-    return R * TEMPERATURE * Math.log(kd * 1e-9);
+    return bindingFreeEnergy(kd * 1e-9, TEMPERATURE, R);
   }
   function kdFromEnergy(energy: number) {
     return Math.exp(energy / (R * TEMPERATURE)) * 1e9;
@@ -835,7 +665,7 @@ export const drugActionMath = (() => {
     remainingActivity,
     targetActivity,
     halfLife,
-    residenceTime,
+    residenceTime: residence,
     selectivityWindow,
     largestGap,
     freeEnergy,
@@ -933,11 +763,11 @@ for (const direction of ["kd", "energy"])
   });
 medicinalChemistryModels["drug-action-dose"] = lab({
   inputs: [
-    range("ec50", "EC50", 1, 100, 1, 10, "nM"),
-    range("emax", "Emax", 10, 100, 1, 100, "% 参照响应"),
-    range("n", "Hill n", 0.5, 3, 0.1, 1),
-    range("b", "拮抗剂浓度 [B]", 0, 1000, 10, 0, "nM"),
-    range("kb", "拮抗剂 KB", 1, 100, 1, 10, "nM"),
+    rangeInput("ec50", "EC50", 1, 100, 1, 10, "nM"),
+    rangeInput("emax", "Emax", 10, 100, 1, 100, "% 参照响应"),
+    rangeInput("n", "Hill n", 0.5, 3, 0.1, 1),
+    rangeInput("b", "拮抗剂浓度 [B]", 0, 1000, 10, 0, "nM"),
+    rangeInput("kb", "拮抗剂 KB", 1, 100, 1, 10, "nM"),
   ],
   run({
     ec50,
@@ -968,43 +798,8 @@ medicinalChemistryModels["drug-action-dose"] = lab({
     };
   },
 });
-medicinalChemistryModels["atp-selectivity"] = lab<AtpSelectivityData>({
-  validateData(data): asserts data is AtpSelectivityData {
-    if (
-      !isObject(data) ||
-      !Array.isArray(data.variants) ||
-      data.variants.length === 0
-    )
-      throw new Error("缺少激酶数据");
-    const text = (v: unknown): v is string =>
-      typeof v === "string" && v.trim().length > 0;
-    const names = new Set();
-    for (const variant of data.variants) {
-      if (
-        !variant ||
-        !text(variant.name) ||
-        names.has(variant.name) ||
-        ![variant.kd, variant.km].every((v) => Number.isFinite(v) && v > 0)
-      )
-        throw new Error("激酶名称须唯一，Kd 和 Km 须为有限正数");
-      names.add(variant.name);
-    }
-    if (
-      !isObject(data.comparison) ||
-      !names.has(data.comparison.numerator) ||
-      !names.has(data.comparison.denominator) ||
-      data.comparison.numerator === data.comparison.denominator
-    )
-      throw new Error("比较角色须指向两个不同的激酶");
-    if (
-      !text(data.caption) ||
-      !Array.isArray(data.columns) ||
-      data.columns.length !== 5 ||
-      !data.columns.every(text)
-    )
-      throw new Error("缺少表格标题或列名");
-  },
-  inputs: [range("exponent", "log10 [ATP / µM]", 0, 4, 0.25, 3)],
+medicinalChemistryModels["atp-selectivity"] = labWithData("atpSelectivity", {
+  inputs: [rangeInput("exponent", "log10 [ATP / µM]", 0, 4, 0.25, 3)],
   run({ exponent }: { exponent: number }, data) {
     const atp = 10 ** exponent,
       fmt = (x: number) => (x >= 100 ? x.toFixed(0) : x.toPrecision(3));
@@ -1036,8 +831,8 @@ medicinalChemistryModels["atp-selectivity"] = lab<AtpSelectivityData>({
 });
 medicinalChemistryModels["drug-action-enzyme"] = lab({
   inputs: [
-    range("ki", "Ki", 1, 100, 1, 5, "nM"),
-    range("ratio", "底物比 [S]/Km", 0, 20, 0.5, 1),
+    rangeInput("ki", "Ki", 1, 100, 1, 5, "nM"),
+    rangeInput("ratio", "底物比 [S]/Km", 0, 20, 0.5, 1),
     numeric("measured", "待换算的实测 IC50 (nM)", Number.MIN_VALUE, 1e9, 80),
   ],
   run({
@@ -1074,10 +869,10 @@ medicinalChemistryModels["drug-action-enzyme"] = lab({
 });
 medicinalChemistryModels["drug-action-selectivity"] = lab({
   inputs: [
-    range("target", "主靶 Kd", 1, 100, 1, 10, "nM"),
-    range("off", "脱靶 Kd", 10, 10000, 10, 1000, "nM"),
-    range("max", "绘图浓度上限", 100, 100000, 100, 10000, "nM"),
-    range("c", "观察浓度 C", 0, 10000, 10, 100, "nM"),
+    rangeInput("target", "主靶 Kd", 1, 100, 1, 10, "nM"),
+    rangeInput("off", "脱靶 Kd", 10, 10000, 10, 1000, "nM"),
+    rangeInput("max", "绘图浓度上限", 100, 100000, 100, 10000, "nM"),
+    rangeInput("c", "观察浓度 C", 0, 10000, 10, 100, "nM"),
   ],
   run({
     target,
@@ -1108,10 +903,18 @@ medicinalChemistryModels["drug-action-selectivity"] = lab({
 });
 medicinalChemistryModels["drug-action-turnover"] = lab({
   inputs: [
-    range("c0", "初始游离浓度 C0", 10, 1000, 10, 100, "nM"),
-    range("plasmaHalfLife", "药物半衰期", 0.1, 12, 0.1, 0.5, "h"),
-    range("efficiency", "kinact/KI 效率", 1000, 100000, 100, 9900, "M⁻¹·s⁻¹"),
-    range("turnoverHalfLife", "靶点更新半衰期", 2, 72, 1, 22, "h"),
+    rangeInput("c0", "初始游离浓度 C0", 10, 1000, 10, 100, "nM"),
+    rangeInput("plasmaHalfLife", "药物半衰期", 0.1, 12, 0.1, 0.5, "h"),
+    rangeInput(
+      "efficiency",
+      "kinact/KI 效率",
+      1000,
+      100000,
+      100,
+      9900,
+      "M⁻¹·s⁻¹",
+    ),
+    rangeInput("turnoverHalfLife", "靶点更新半衰期", 2, 72, 1, 22, "h"),
   ],
   run(values: {
     c0: number;
@@ -1147,10 +950,10 @@ medicinalChemistryModels["drug-action-turnover"] = lab({
 });
 medicinalChemistryModels["drug-action-covalent"] = lab({
   inputs: [
-    range("inhibitor", "抑制剂 [I]", 0, 2000, 10, 100, "nM"),
-    range("ki", "KI", 10, 500, 10, 100, "nM"),
-    range("kinact", "kinact", 0.005, 0.2, 0.005, 0.05, "min⁻¹"),
-    range("koff", "可逆对照 koff", 0.01, 1, 0.01, 0.1, "min⁻¹"),
+    rangeInput("inhibitor", "抑制剂 [I]", 0, 2000, 10, 100, "nM"),
+    rangeInput("ki", "KI", 10, 500, 10, 100, "nM"),
+    rangeInput("kinact", "kinact", 0.005, 0.2, 0.005, 0.05, "min⁻¹"),
+    rangeInput("koff", "可逆对照 koff", 0.01, 1, 0.01, 0.1, "min⁻¹"),
   ],
   run({
     inhibitor,
@@ -1192,12 +995,6 @@ medicinalChemistryModels["drug-action-covalent"] = lab({
 });
 
 export const leadMath = (() => {
-  /** Teaching models. Monoprotic solute; ionized species do not partition into octanol. */
-  function logD(logP: number, pKa: number, pH: number, kind: string) {
-    const x = kind === "acid" ? pH - pKa : pKa - pH;
-    return logP - (Math.max(0, x) + Math.log10(1 + 10 ** -Math.abs(x)));
-  }
-
   /** Linear one-compartment oral model: mg, L, h, mg/L. No lag time. */
 
   function elimination(p: OralParameters) {
@@ -1220,12 +1017,6 @@ export const leadMath = (() => {
         (Math.exp(-ke * t) - Math.exp(-p.ka * t))) /
       delta
     );
-  }
-  function peakTime(p: OralParameters) {
-    const ke = elimination(p);
-    return Math.abs(p.ka - ke) < 1e-8
-      ? 1 / ke
-      : Math.log(p.ka / ke) / (p.ka - ke);
   }
   function repeatedConcentration(t: number, p: OralParameters) {
     if (t < 0) return 0;
@@ -1267,42 +1058,26 @@ export const leadMath = (() => {
     );
   }
 
-  /** A value as the source prints it, with the assay system when the source names one. */
-
-  /** What one source prints for one compound of the sildenafil path. */
-
-  const nanomolar = (m: PrintedReading) =>
-    `${m.raw} nM${m.system ? `（${m.system}）` : ""}`;
-  function describeReading(reading: LeadReading) {
-    const parts = [`PDE5 IC₅₀ ${reading.pde5.map(nanomolar).join("、")}`];
-    parts.push(`PDE3 ${reading.pde3}`);
-    if (reading.pde6) parts.push(`PDE6 ${nanomolar(reading.pde6)}`);
-    if (reading.logD) parts.push(`logD ${reading.logD}`);
-    return `${reading.where}：${parts.join("；")}`;
-  }
-
   return {
     logD,
     elimination,
     halfLife,
     auc,
     concentration,
-    peakTime,
     repeatedConcentration,
     accumulation,
     steadyConcentration,
     steadyPeakTime,
-    describeReading,
   };
 })();
 medicinalChemistryModels["lead-pk"] = lab({
   inputs: [
-    range("dose", "剂量 D（mg）", 10, 500, 10, 100),
-    range("f", "生物利用度 F（比例）", 0.05, 1, 0.05, 0.5),
-    range("ka", "吸收速率 ka（h⁻¹）", 0.05, 3, 0.05, 1),
-    range("cl", "清除率 Cl（L/h）", 1, 20, 1, 5),
-    range("vd", "分布容积 Vd（L）", 10, 200, 10, 50),
-    range("tau", "给药间隔 τ（h）", 4, 24, 1, 12),
+    rangeInput("dose", "剂量 D（mg）", 10, 500, 10, 100),
+    rangeInput("f", "生物利用度 F（比例）", 0.05, 1, 0.05, 0.5),
+    rangeInput("ka", "吸收速率 ka（h⁻¹）", 0.05, 3, 0.05, 1),
+    rangeInput("cl", "清除率 Cl（L/h）", 1, 20, 1, 5),
+    rangeInput("vd", "分布容积 Vd（L）", 10, 200, 10, 50),
+    rangeInput("tau", "给药间隔 τ（h）", 4, 24, 1, 12),
   ],
   run(p: OralParameters) {
     const m = leadMath,
@@ -1335,8 +1110,8 @@ medicinalChemistryModels["lead-properties"] = lab({
       ],
       default: "base",
     },
-    range("pKa", "pKa", 2, 12, 0.1, 7),
-    range("logP", "logP", -1, 6, 0.1, 3),
+    rangeInput("pKa", "pKa", 2, 12, 0.1, 7),
+    rangeInput("logP", "logP", -1, 6, 0.1, 3),
   ],
   run({ kind, pKa, logP }: { kind: string; pKa: number; logP: number }) {
     const points = Array.from({ length: 141 }, (_, i) => ({
@@ -1365,19 +1140,6 @@ export const fbddMath = (() => {
   const R = 0.001987204;
   /** Temperature of the linking arithmetic, K. */
   const TEMPERATURE = 298.15;
-
-  /** Components of a split-and-pool library: the product of the synthon counts of its cycles. */
-  function libraryComponents(synthonsPerCycle: number[]) {
-    if (
-      !synthonsPerCycle.length ||
-      synthonsPerCycle.some((n: number) => !Number.isInteger(n) || n < 1)
-    )
-      throw new Error("每一轮的砌块数必须是正整数");
-    return synthonsPerCycle.reduce(
-      (product: number, n: number) => product * n,
-      1,
-    );
-  }
 
   /** Fold enrichment of a member present once in `library` and seen `copies` times in `reads`. */
   function enrichment(copies: number, reads: number, library: number) {
@@ -1445,17 +1207,10 @@ export const fbddMath = (() => {
     return low;
   }
 
-  /** Share of reads kept by a copy-number filter: the printed counts after filtering over before. */
-  function keptShare(keptReads: number, reads: number) {
-    if (keptReads < 0 || reads <= 0 || keptReads > reads)
-      throw new Error("保留读数必须在 0 与总读数之间");
-    return keptReads / reads;
-  }
-
   /** Binding free energy of a dissociation constant in molar, kcal·mol⁻¹ (standard state 1 M). */
   function bindingEnergy(kd: number, temperature = TEMPERATURE) {
     if (!(kd > 0)) throw new Error("Kd 必须为正");
-    return R * temperature * Math.log(kd);
+    return bindingFreeEnergy(kd, temperature, R);
   }
 
   /** Kd of two fragments joined with no cost for the link: the free energies add. Molar in, molar out. */
@@ -1482,26 +1237,6 @@ export const fbddMath = (() => {
     };
   }
 
-  /** Ligand efficiency after Hopkins 2004 as the site's efficiency chapter uses it: 1.37 · pK / heavy atoms. */
-  function ligandEfficiency(k: number, heavyAtoms: number) {
-    if (!(k > 0) || !Number.isInteger(heavyAtoms) || heavyAtoms < 1)
-      throw new Error("K 必须为正，重原子数必须是正整数");
-    return (1.37 * -Math.log10(k)) / heavyAtoms;
-  }
-
-  /** Region a reader marked against the atoms a question checks. */
-  function regionMatch(selected: number[], target: number[]) {
-    if (!selected.length) return "none";
-    const inside = selected.filter((atom) => target.includes(atom)).length;
-    if (inside === selected.length) return "all";
-    return inside ? "some" : "none";
-  }
-
-  /** Positions a reader marked on the 7-azaindole fragment, against the two the drug modifies. */
-  function positionsFound(selected: number[], target: number[]) {
-    return new Set(selected.filter((atom) => target.includes(atom))).size;
-  }
-
   /** A concentration in molar, as a number and the unit that keeps it between 1 and 1000. */
   function formatMolar(molar: number) {
     if (!(molar > 0)) throw new Error("浓度必须为正");
@@ -1518,19 +1253,14 @@ export const fbddMath = (() => {
 
   return {
     TEMPERATURE,
-    libraryComponents,
     enrichment,
     perRoundEnrichment,
     shareAfterRounds,
     probAtLeast,
     readsNeeded,
-    keptShare,
     bindingEnergy,
     idealLinkedKd,
     linkingCost,
-    ligandEfficiency,
-    regionMatch,
-    positionsFound,
     formatMolar,
   };
 })();
@@ -1584,7 +1314,7 @@ medicinalChemistryModels["fbdd-linking"] = lab({
 });
 medicinalChemistryModels["fbdd-depth"] = lab({
   inputs: [
-    range("exponent", "读出序列数（对数刻度）", 2, 6, 0.05, 2),
+    rangeInput("exponent", "读出序列数（对数刻度）", 2, 6, 0.05, 2),
     {
       id: "rounds",
       label: "选择轮数",

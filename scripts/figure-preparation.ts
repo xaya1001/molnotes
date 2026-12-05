@@ -1,4 +1,4 @@
-import { moleculeToolkit } from "../shared/molecule-toolkit.ts";
+import { moleculeToolkit } from "./molecule-toolkit.ts";
 import { loadFigureFonts } from "./figure-fonts.ts";
 import { chemicalCardWidths } from "../src/ui/library/card-layout.ts";
 import { prepareFigure } from "../src/ui/library/prepare.ts";

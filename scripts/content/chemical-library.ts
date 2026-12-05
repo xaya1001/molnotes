@@ -14,7 +14,7 @@ import {
 } from "../../shared/chemical-library/chemistry.ts";
 import { figureRouteMetrics } from "../../shared/chemical-library/routes.ts";
 import { graphScenes } from "../../shared/chemical-library/figure-layout.ts";
-import { moleculeToolkit } from "../../shared/molecule-toolkit.ts";
+import { moleculeToolkit } from "../molecule-toolkit.ts";
 import { sha256, contentType } from "../../shared/assets.ts";
 import type {
   Library,

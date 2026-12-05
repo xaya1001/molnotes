@@ -2,7 +2,7 @@ import { panelGraph } from "./helpers/figure-graph.ts";
 import { serveFigureViews } from "./helpers/figure-views.ts";
 import { expect, test } from "./helpers/preview.ts";
 import { createHash } from "node:crypto";
-import { moleculeToolkit } from "../shared/molecule-toolkit.ts";
+import { moleculeToolkit } from "../scripts/molecule-toolkit.ts";
 import { prepareCompound } from "../shared/chemical-library/chemistry.ts";
 import { topicFigures } from "../shared/content-preview.ts";
 import type { Library } from "../shared/chemical-library/types.ts";

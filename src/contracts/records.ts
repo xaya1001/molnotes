@@ -1,3 +1,5 @@
+import { isObject } from "../../shared/json.ts";
+export { isObject };
 /** Records every topic keeps; a topic adds its own fields through `extras`. */
 export interface TopicRecordsBase {
   /** Last opened chapter and time, using the notebook opened timestamp convention. */
@@ -21,10 +23,6 @@ export type RecordFields<E> = { [K in keyof E]: RecordField<E[K]> };
 
 export const RECORD_VERSION = 2;
 const MAX_NOTE_LENGTH = 50000;
-
-export function isObject(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
 
 /** A field holding one chosen option per quiz question id. */
 function quizAnswerField(

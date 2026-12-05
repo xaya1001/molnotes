@@ -5,7 +5,7 @@ import { compileTableStructures } from "../scripts/content/table-structures.ts";
 import { resolveCompoundSlots } from "../scripts/content/compound-slots.ts";
 import { validateLibraryEntry } from "../shared/chemical-library/contract.ts";
 import { libraryUsage } from "../scripts/content/chemical-library.ts";
-import { moleculeToolkit } from "../shared/molecule-toolkit.ts";
+import { moleculeToolkit } from "../scripts/molecule-toolkit.ts";
 import {
   prepareCompound,
   prepareInputVariant,
@@ -15,7 +15,7 @@ import {
   tableTextPieces,
   tableTextAlign,
 } from "../src/ui/topic/table-text.ts";
-import { blockSearchText } from "../shared/topic-blocks.ts";
+import { blockSearchText } from "../shared/topic-runtime.ts";
 import { validateTopicContent } from "../shared/topic-content.ts";
 import { recordsCsv, filterRecords } from "../src/ui/topic/patent-filter.ts";
 import type { Library } from "../shared/chemical-library/types.ts";

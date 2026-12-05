@@ -21,7 +21,7 @@ import { compileFigure } from "../scripts/figure-scene.ts";
 import { saveFigureSource } from "../scripts/figure-save.ts";
 import { finishFigureEntry } from "../scripts/figure-output.ts";
 import { validateFigureInput } from "../scripts/figure-input.ts";
-import { moleculeToolkit } from "../shared/molecule-toolkit.ts";
+import { moleculeToolkit } from "../scripts/molecule-toolkit.ts";
 import {
   prepareCompound,
   drawingMolecule,
@@ -1178,7 +1178,7 @@ test("compiled linear routes draw their connected intermediates once", async () 
   const { prepareFigure } = await import("../src/ui/library/prepare.ts");
   const { loadFigureFonts } = await import("../scripts/figure-fonts.ts");
   const { figureStyle } = await import("./fixtures/figures/style.ts");
-  const { walkGeometry } = await import("../src/ui/library/geometry-walk.ts");
+  const { walkGeometry } = await import("../src/ui/library/geometry-math.ts");
   const compiled = await compileFigure(await fixture("linear"));
   const geometry = await prepareFigure(compiled.entries, compiled.reference, {
     toolkit: await moleculeToolkit(),
@@ -1197,7 +1197,7 @@ test("shared intermediates draw their electron annotations once", async () => {
   const { prepareFigure } = await import("../src/ui/library/prepare.ts"),
     { loadFigureFonts } = await import("../scripts/figure-fonts.ts"),
     { figureStyle } = await import("./fixtures/figures/style.ts"),
-    { walkGeometry } = await import("../src/ui/library/geometry-walk.ts");
+    { walkGeometry } = await import("../src/ui/library/geometry-math.ts");
   const compiled = await compileFigure({
     kind: "scheme",
     states: {
@@ -1350,7 +1350,7 @@ test("conditions retain reagent order and chemical digit typography", async () =
   const { figureTextRuns } = await import("../src/ui/library/text-runs.ts");
   const { loadFigureFonts } = await import("../scripts/figure-fonts.ts");
   const { prepareFigure } = await import("../src/ui/library/prepare.ts");
-  const { walkGeometry } = await import("../src/ui/library/geometry-walk.ts");
+  const { walkGeometry } = await import("../src/ui/library/geometry-math.ts");
   const { figureStyle } = await import("./fixtures/figures/style.ts");
   const fonts = await loadFigureFonts();
   const runs = figureTextRuns("NaClO2 Pd(PPh3)4 H2O 25 °C C\\11", 20, fonts);
@@ -1450,7 +1450,7 @@ test("compiled reactions include boxed structures, placement brackets and styled
   const { prepareFigure } = await import("../src/ui/library/prepare.ts");
   const { loadFigureFonts } = await import("../scripts/figure-fonts.ts");
   const { figureStyle } = await import("./fixtures/figures/style.ts");
-  const { walkGeometry } = await import("../src/ui/library/geometry-walk.ts");
+  const { walkGeometry } = await import("../src/ui/library/geometry-math.ts");
   const input = {
     kind: "scheme",
     footnote: "^{a} t-BuOH, n-Hexane, 20 °C",
@@ -1715,7 +1715,7 @@ test("CXSMILES repeat units retain their brackets and multiplier", async () => {
   const { prepareFigure } = await import("../src/ui/library/prepare.ts"),
     { loadFigureFonts } = await import("../scripts/figure-fonts.ts"),
     { figureStyle } = await import("./fixtures/figures/style.ts"),
-    { walkGeometry } = await import("../src/ui/library/geometry-walk.ts");
+    { walkGeometry } = await import("../src/ui/library/geometry-math.ts");
   const result = await compileFigure({
     kind: "scheme",
     states: {
@@ -1849,7 +1849,7 @@ test("authored atom maps render as native atom numbers", async () => {
   const { prepareFigure } = await import("../src/ui/library/prepare.ts"),
     { loadFigureFonts } = await import("../scripts/figure-fonts.ts"),
     { figureStyle } = await import("./fixtures/figures/style.ts"),
-    { walkGeometry } = await import("../src/ui/library/geometry-walk.ts");
+    { walkGeometry } = await import("../src/ui/library/geometry-math.ts");
   const result = await compileFigure({
     kind: "scheme",
     states: {

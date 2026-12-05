@@ -25,7 +25,7 @@ import {
 import { prepareFigure, prepareVia } from "../src/ui/library/prepare.ts";
 import { arrowViaPanels } from "../src/ui/library/figure-via.ts";
 import { loadFigureFonts } from "./figure-fonts.ts";
-import { moleculeToolkit } from "../shared/molecule-toolkit.ts";
+import { moleculeToolkit } from "./molecule-toolkit.ts";
 import { finishFigureEntry } from "./figure-output.ts";
 import type { FigureBox } from "../shared/chemical-library/geometry.ts";
 import {
@@ -33,7 +33,7 @@ import {
   parseFigureStyle,
   type FigureStyle,
 } from "../src/ui/library/scene-geometry.ts";
-import { walkGeometry } from "../src/ui/library/geometry-walk.ts";
+import { walkGeometry } from "../src/ui/library/geometry-math.ts";
 import { transformedNodeBox } from "../src/ui/library/geometry-tree.ts";
 import { transformBox, unionBoxes } from "../src/ui/library/geometry-math.ts";
 import {

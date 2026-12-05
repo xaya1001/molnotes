@@ -7,7 +7,6 @@ import { labModels, modelInputs } from "../src/ui/models/catalog.ts";
 import { validateTopicContent } from "../shared/topic-content.ts";
 import {
   columnCorrelation,
-  assayFoldChange as foldChange,
   spearman,
 } from "../src/ui/models/medicinal-chemistry.ts";
 
@@ -60,7 +59,7 @@ test("Spearman correlation averages ties and refuses tiny samples", () => {
   );
 });
 
-test("correlation and fold changes exclude missing and censored readings", () => {
+test("correlation excludes missing and censored readings", () => {
   const row = (x: number, y: number, op = "=") => ({
     values: { x: { value: x, op }, y: { value: y, op: "=" } },
   });
@@ -72,9 +71,6 @@ test("correlation and fold changes exclude missing and censored readings", () =>
     { values: {} },
   ];
   assert.deepEqual(columnCorrelation(rows, "x", "y"), { n: 3, rho: 1 });
-  assert.equal(foldChange(rows[0], rows[1], "x"), 2);
-  assert.equal(foldChange(rows[0], rows[3], "x"), undefined);
-  assert.equal(foldChange(rows[0], rows[4], "x"), undefined);
 });
 
 const baseFixture = JSON.parse(

@@ -2,7 +2,7 @@ import { drawingPanels } from "./helpers/figure-graph.ts";
 import { pathContours } from "../src/ui/library/path-geometry.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { moleculeToolkit } from "../shared/molecule-toolkit.ts";
+import { moleculeToolkit } from "../scripts/molecule-toolkit.ts";
 import {
   prepareCompound,
   validateCompound,
@@ -20,7 +20,7 @@ import { validateLibraryEntry } from "../shared/chemical-library/contract.ts";
 import { figureStyle as style } from "./fixtures/figures/style.ts";
 import { figureGeometryDiagnostics } from "../src/ui/library/geometry-diagnostics.ts";
 import type { Conformation } from "../shared/chemical-library/types.ts";
-import { walkGeometry } from "../src/ui/library/geometry-walk.ts";
+import { walkGeometry } from "../src/ui/library/geometry-math.ts";
 const toolkit = await moleculeToolkit(),
   fonts = await loadFigureFonts();
 const sources = [

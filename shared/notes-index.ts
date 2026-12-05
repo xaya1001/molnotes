@@ -12,7 +12,7 @@ import {
   type MoleculeAbbreviation,
 } from "./molecule-abbreviations.ts";
 import { smilesWithDefaultCoords } from "./molecule-layout.ts";
-import { moleculeToolkit } from "./molecule-toolkit.ts";
+import type { ChemicalToolkit } from "./chemical-toolkit.ts";
 import {
   defineEnergy,
   energyText,
@@ -95,12 +95,6 @@ export type NoteDraft = Omit<Note, NoteOutput> &
 type DirectoryDraft = Omit<NoteDirectory, "html" | "summary"> &
   Partial<Pick<NoteDirectory, "html" | "summary">>;
 
-export interface NotesIndex {
-  directories: NoteDirectory[];
-  notes: Note[];
-  terms: Record<string, GlossaryTerm>;
-}
-
 export interface NotebookIndex {
   directories: Omit<NoteDirectory, "html" | "citations" | "intro">[];
   notes: Omit<
@@ -163,7 +157,6 @@ const diagramKinds: Record<
 function fail(file: string, line: number, message: string): never {
   throw new Error(`${file}:${line}: ${message}`);
 }
-let toolkit: Awaited<ReturnType<typeof moleculeToolkit>> | undefined;
 function fields(
   value: unknown,
   required: string[],
@@ -300,6 +293,7 @@ export async function compileNotes({
   terms,
   routes,
   assetExists,
+  loadMoleculeToolkit,
   citations = {},
   renderRequest,
 }: {
@@ -308,6 +302,7 @@ export async function compileNotes({
   terms: Record<string, GlossaryTerm>;
   routes: Set<string>;
   assetExists: (directory: string, href: string) => boolean;
+  loadMoleculeToolkit: () => Promise<ChemicalToolkit>;
   citations?: Record<string, Record<string, Citation>>;
   renderRequest?: (
     source: string,
@@ -315,6 +310,7 @@ export async function compileNotes({
     line: number,
   ) => Promise<string>;
 }) {
+  let toolkit: ChemicalToolkit | undefined;
   const md = noteMarkdown();
   const esc = md.utils.escapeHtml;
   md.renderer.rules.note_term = (tokens, i, _options, rawEnv) => {
@@ -598,7 +594,7 @@ export async function compileNotes({
         (token) => token.type === "fence" && token.info.trim() === "molecule",
       )
     )
-      toolkit ??= await moleculeToolkit();
+      toolkit ??= await loadMoleculeToolkit();
     const sections: NoteSection[] = [];
     let html = "",
       sourceOpen = false;

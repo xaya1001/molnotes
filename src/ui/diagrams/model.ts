@@ -1,3 +1,5 @@
+import { isObject } from "../../../shared/json.ts";
+export { isObject };
 // Pure data layer of the timeline figure and the checks shared with the flow
 // figure (flow.ts). Notes write the same shapes as YAML inside a ```timeline
 // fence, topics as a block's `timeline` value; `defineTimeline` rejects a
@@ -111,9 +113,6 @@ const datePattern = /^(\d{4})(?:-(\d{2})(?:-(\d{2}))?)?$/;
 export function fail(message: string): never {
   throw new Error(message);
 }
-export function isObject(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
 export function only(value: unknown, keys: string[], where: string) {
   if (!isObject(value)) fail(`${where} must be an object`);
   for (const key of Object.keys(value))
@@ -153,7 +152,7 @@ function monthAt(year: number, month: number) {
  * A date as fractional years with its default display text, and the same
  * text without the year for an axis that stays within one year.
  */
-export function parseDate(
+function parseDate(
   value: unknown,
   where: string,
 ): { at: number; show: string; short: string } {
