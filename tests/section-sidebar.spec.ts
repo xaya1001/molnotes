@@ -4,24 +4,6 @@ import { expect, test, type Page } from "./helpers/test.ts";
 const toc = (page: Page) => page.getByRole("navigation", { name: "专题目录" });
 const current = (page: Page) => toc(page).locator('[aria-current="page"]');
 
-test("topic sections stay visible across navigation and reload", async ({
-  page,
-}) => {
-  await page.setViewportSize({ width: 1366, height: 900 });
-  await page.goto("/sites/instruments/structures");
-  const sections = toc(page).locator(".sidebar-group");
-  await expect(sections.getByRole("heading")).toHaveCount(2);
-  await expect(toc(page).getByRole("link")).toHaveCount(15);
-  await expect(toc(page).getByRole("button")).toHaveCount(0);
-  await toc(page).locator('a[href="/sites/instruments/diagrams"]').click();
-  await expect(current(page)).toHaveAttribute(
-    "href",
-    "/sites/instruments/diagrams",
-  );
-  await page.reload();
-  await expect(toc(page).getByRole("link")).toHaveCount(15);
-});
-
 test("the current entry is scrolled into view, and the sidebar folds into a rail that is remembered", async ({
   page,
 }) => {
@@ -52,6 +34,10 @@ test("the filter narrows entries as the reader types, Escape clears it, and arro
 }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.goto("/sites/instruments/structures");
+  const sections = toc(page).locator(".sidebar-group");
+  await expect(sections.getByRole("heading")).toHaveCount(2);
+  await expect(toc(page).getByRole("link")).toHaveCount(15);
+  await expect(toc(page).getByRole("button")).toHaveCount(0);
   const filter = page.getByRole("searchbox", { name: "筛选章节" });
   const links = toc(page).getByRole("link");
   await expect(links).toHaveCount(15);
@@ -73,6 +59,12 @@ test("the filter narrows entries as the reader types, Escape clears it, and arro
   await filter.fill("图示布局");
   await filter.press("Enter");
   await expect(page).toHaveURL(/\/sites\/instruments\/diagrams$/);
+  await expect(current(page)).toHaveAttribute(
+    "href",
+    "/sites/instruments/diagrams",
+  );
+  await page.reload();
+  await expect(toc(page).getByRole("link")).toHaveCount(15);
 });
 
 test("on a phone the 目录 button opens a bottom sheet at the current entry that closes on choice, outside tap, swipe and Escape", async ({

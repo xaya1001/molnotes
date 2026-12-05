@@ -1,6 +1,5 @@
 import { readFile } from "node:fs/promises";
 import { expect, test } from "@playwright/test";
-import { figureBrowser } from "../scripts/figure-browser.ts";
 import { loadFigureFonts } from "../scripts/figure-fonts.ts";
 import { createFigureScene } from "../src/ui/library/scene-geometry.ts";
 import { figureStyle } from "./fixtures/figures/style.ts";
@@ -11,82 +10,77 @@ import type {
   FigureTextRun,
 } from "../shared/chemical-library/geometry.ts";
 
-test("published outlined SVG matches Node ink bounds and pinned text metrics", async () => {
-  test.setTimeout(90_000);
-  const runner = await figureBrowser({}, process.cwd());
-  try {
-    const fonts = await loadFigureFonts();
-    const runs: FigureTextRun[] = [
-      {
-        text: "AV Δ 室温 → ⁺ ⁻ \u9393 ",
-        size: 20,
-        weight: 400,
-        italic: false,
-        shift: 0,
-      },
-      { text: "tBuO", size: 20, weight: 700, italic: true, shift: 0 },
-      { text: "2", size: 16, weight: 400, italic: false, shift: 4 },
-    ];
-    const node = shapeFigureText(runs, fonts, { x: 160, y: 100 });
-    node.attributes["data-label"] = "condition";
-    const geometry: FigureGeometry = {
-      format: 1,
-      width: 400,
-      height: 200,
-      minimumScale: 1,
-      atomPoints: {},
-      root: node,
-    };
-    await runner.page.locator("#canvas").evaluate((canvas, svg) => {
-      canvas.innerHTML = svg;
-    }, geometrySvg(geometry));
-    const measured = await runner.page
-      .locator('[data-label="condition"]')
-      .evaluate((element: SVGGraphicsElement) => {
-        const box = element.getBBox();
-        return { x: box.x, y: box.y, width: box.width, height: box.height };
-      });
-    for (const key of ["x", "y", "width", "height"] as const)
-      expect(Math.abs(measured[key] - node.inkBounds![key])).toBeLessThan(
-        0.001,
-      );
-    const primaryBytes = [
-      ...(await readFile(
-        new URL(
-          import.meta
-            .resolve("@fontsource/arimo/files/arimo-latin-400-normal.woff2"),
-        ),
-      )),
-    ];
-    const scriptBoxes = await runner.page.evaluate(async (bytes) => {
-      const face = new FontFace("FigureParity", new Uint8Array(bytes));
-      await face.load();
-      document.fonts.add(face);
-      const ns = "http://www.w3.org/2000/svg",
-        svg = document.createElementNS(ns, "svg");
-      document.querySelector("#canvas")!.replaceChildren(svg);
-      return [17, 20].map((size) => {
-        const text = document.createElementNS(ns, "text");
-        text.setAttribute("font-family", "FigureParity");
-        text.setAttribute("font-size", String(size));
-        text.setAttribute("dominant-baseline", "central");
-        const script = document.createElementNS(ns, "tspan");
-        script.textContent = "2";
-        script.setAttribute("font-size", "0.72em");
-        script.setAttribute("baseline-shift", "sub");
-        text.append("H", script, "O");
-        svg.append(text);
-        const box = text.getBBox();
-        return { size, y: box.y, height: box.height };
-      });
-    }, primaryBytes);
-    const scene = createFigureScene(figureStyle, fonts);
-    for (const measured of scriptBoxes) {
-      const node = scene.label({ x: 0, y: 0 }, "H₂O", `${measured.size}px`);
-      expect(node.bounds!.y).toBe(measured.y);
-      expect(node.bounds!.height).toBe(measured.height);
-    }
-  } finally {
-    await runner.close();
+test("published outlined SVG matches Node ink bounds and pinned text metrics", async ({
+  page,
+}) => {
+  await page.setContent('<div id="canvas"></div>');
+  const fonts = await loadFigureFonts();
+  const runs: FigureTextRun[] = [
+    {
+      text: "AV Δ 室温 → ⁺ ⁻ \u9393 ",
+      size: 20,
+      weight: 400,
+      italic: false,
+      shift: 0,
+    },
+    { text: "tBuO", size: 20, weight: 700, italic: true, shift: 0 },
+    { text: "2", size: 16, weight: 400, italic: false, shift: 4 },
+  ];
+  const node = shapeFigureText(runs, fonts, { x: 160, y: 100 });
+  node.attributes["data-label"] = "condition";
+  const geometry: FigureGeometry = {
+    format: 1,
+    width: 400,
+    height: 200,
+    minimumScale: 1,
+    atomPoints: {},
+    root: node,
+  };
+  await page.locator("#canvas").evaluate((canvas, svg) => {
+    canvas.innerHTML = svg;
+  }, geometrySvg(geometry));
+  const measured = await page
+    .locator('[data-label="condition"]')
+    .evaluate((element: SVGGraphicsElement) => {
+      const box = element.getBBox();
+      return { x: box.x, y: box.y, width: box.width, height: box.height };
+    });
+  for (const key of ["x", "y", "width", "height"] as const)
+    expect(Math.abs(measured[key] - node.inkBounds![key])).toBeLessThan(0.001);
+  const primaryBytes = [
+    ...(await readFile(
+      new URL(
+        import.meta
+          .resolve("@fontsource/arimo/files/arimo-latin-400-normal.woff2"),
+      ),
+    )),
+  ];
+  const scriptBoxes = await page.evaluate(async (bytes) => {
+    const face = new FontFace("FigureParity", new Uint8Array(bytes));
+    await face.load();
+    document.fonts.add(face);
+    const ns = "http://www.w3.org/2000/svg",
+      svg = document.createElementNS(ns, "svg");
+    document.querySelector("#canvas")!.replaceChildren(svg);
+    return [17, 20].map((size) => {
+      const text = document.createElementNS(ns, "text");
+      text.setAttribute("font-family", "FigureParity");
+      text.setAttribute("font-size", String(size));
+      text.setAttribute("dominant-baseline", "central");
+      const script = document.createElementNS(ns, "tspan");
+      script.textContent = "2";
+      script.setAttribute("font-size", "0.72em");
+      script.setAttribute("baseline-shift", "sub");
+      text.append("H", script, "O");
+      svg.append(text);
+      const box = text.getBBox();
+      return { size, y: box.y, height: box.height };
+    });
+  }, primaryBytes);
+  const scene = createFigureScene(figureStyle, fonts);
+  for (const measured of scriptBoxes) {
+    const node = scene.label({ x: 0, y: 0 }, "H₂O", `${measured.size}px`);
+    expect(node.bounds!.y).toBe(measured.y);
+    expect(node.bounds!.height).toBe(measured.height);
   }
 });

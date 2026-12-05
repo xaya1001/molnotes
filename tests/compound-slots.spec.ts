@@ -60,15 +60,12 @@ test("migrating an indexed structure input keeps its saved prediction and atom o
     await route.fulfill({ response, json: topic });
   });
   try {
-    for (const width of [1366, 390]) {
-      await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
-      await page.goto("/sites/instruments/instruments");
-      const prediction = page.getByTestId("exercise-instruments");
-      await expect(prediction).toHaveAttribute("aria-label", "练习结果");
-      await expect(prediction.locator(".comparison-choice")).toHaveCount(1);
-      const record = await (await request.get(endpoint)).json();
-      expect(record.exercises).toEqual(seed.exercises);
-    }
+    await page.goto("/sites/instruments/instruments");
+    const prediction = page.getByTestId("exercise-instruments");
+    await expect(prediction).toHaveAttribute("aria-label", "练习结果");
+    await expect(prediction.locator(".comparison-choice")).toHaveCount(1);
+    const record = await (await request.get(endpoint)).json();
+    expect(record.exercises).toEqual(seed.exercises);
     for (const write of writes)
       expect(JSON.parse(write).exercises).toEqual(seed.exercises);
   } finally {

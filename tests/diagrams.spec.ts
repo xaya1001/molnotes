@@ -1,6 +1,6 @@
 import { expect, test } from "./helpers/preview.ts";
 
-test("a timeline places dates in proportion and labels apart; narrow screens read it as a list", async ({
+test("published timelines and flows keep geometry on desktop and reorganize on phones", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1366, height: 900 });
@@ -39,6 +39,47 @@ test("a timeline places dates in proportion and labels apart; narrow screens rea
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(lanes.locator(".timeline-list li")).toHaveCount(10);
   await expect(lanes.locator("svg")).toHaveCount(0);
+  await page.setViewportSize({ width: 1366, height: 900 });
+  const flow = page.locator("figure.flow");
+  await expect(flow.locator(".flow-node")).toHaveCount(9);
+  await expect(flow.locator(".flow-node--ask")).toHaveCount(1);
+  await expect(flow.locator(".flow-label")).toHaveCount(2);
+  const flowBoxes = async () =>
+    Object.fromEntries(
+      await flow.locator(".flow-node").evaluateAll((nodes) =>
+        nodes.map((n) => {
+          const r = n.querySelector(".flow-box")!.getBoundingClientRect();
+          return [n.textContent!.trim(), [r.left, r.top, r.right, r.bottom]];
+        }),
+      ),
+    );
+  for (const width of [1366, 390]) {
+    const along = 1;
+    await page.setViewportSize({ width, height: 900 });
+    await expect(flow).toHaveClass(
+      width === 1366 ? /flow--down/ : /flow--outline/,
+    );
+    const b = await flowBoxes();
+    // Each step lies past the one before it along the flow.
+    for (const [from, to] of [
+      ["样品", "来源乙"],
+      ["来源乙", "合并后复测"],
+      ["合并后复测", "活性仍在？"],
+      ["活性仍在？", "放弃"],
+    ])
+      expect(b[from][along + 2]).toBeLessThan(b[to][along]);
+    // The side exit sits beside the source on desktop and indents below it on a phone.
+    const out = b["剔除干扰"];
+    const pool = b["合并后复测"];
+    if (width === 1366) {
+      expect(out[0]).toBeGreaterThan(pool[2]);
+      expect(out[1]).toBeLessThan(pool[3]);
+      expect(pool[1]).toBeLessThan(out[3]);
+    } else {
+      expect(out[1]).toBeGreaterThan(pool[3]);
+      expect(out[0]).toBeGreaterThan(pool[0]);
+    }
+  }
 });
 
 // A joining flow: three sources join, a side exit, a question that splits.
@@ -66,54 +107,7 @@ const branching = {
   ],
 };
 
-test("a joining flow runs down a wide page and outlines branches on a phone", async ({
-  page,
-}) => {
-  await page.setViewportSize({ width: 1366, height: 900 });
-  await page.goto("/sites/instruments/diagrams");
-  const flow = page.locator("figure.flow");
-  await expect(flow.locator(".flow-node")).toHaveCount(9);
-  await expect(flow.locator(".flow-node--ask")).toHaveCount(1);
-  await expect(flow.locator(".flow-label")).toHaveCount(2);
-  const boxes = async () =>
-    Object.fromEntries(
-      await flow.locator(".flow-node").evaluateAll((nodes) =>
-        nodes.map((n) => {
-          const r = n.querySelector(".flow-box")!.getBoundingClientRect();
-          return [n.textContent!.trim(), [r.left, r.top, r.right, r.bottom]];
-        }),
-      ),
-    );
-  for (const width of [1366, 390]) {
-    const along = 1;
-    await page.setViewportSize({ width, height: 900 });
-    await expect(flow).toHaveClass(
-      width === 1366 ? /flow--down/ : /flow--outline/,
-    );
-    const b = await boxes();
-    // Each step lies past the one before it along the flow.
-    for (const [from, to] of [
-      ["样品", "来源乙"],
-      ["来源乙", "合并后复测"],
-      ["合并后复测", "活性仍在？"],
-      ["活性仍在？", "放弃"],
-    ])
-      expect(b[from][along + 2]).toBeLessThan(b[to][along]);
-    // The side exit sits beside the source on desktop and indents below it on a phone.
-    const out = b["剔除干扰"];
-    const pool = b["合并后复测"];
-    if (width === 1366) {
-      expect(out[0]).toBeGreaterThan(pool[2]);
-      expect(out[1]).toBeLessThan(pool[3]);
-      expect(pool[1]).toBeLessThan(out[3]);
-    } else {
-      expect(out[1]).toBeGreaterThan(pool[3]);
-      expect(out[0]).toBeGreaterThan(pool[0]);
-    }
-  }
-});
-
-test("the preview page finds no layout problems in the sample flows", async ({
+test("sample diagrams fit the preview at desktop and phone widths", async ({
   page,
   previewURL,
 }) => {
@@ -134,45 +128,7 @@ test("the preview page finds no layout problems in the sample flows", async ({
     ],
     note: "每位病人一批，没有库存",
   };
-  for (const width of [1366, 390]) {
-    await page.setViewportSize({ width, height: 900 });
-    await page.addInitScript(
-      (values) => {
-        window.__previewFigures = values.map((value, i) => ({
-          where: `flow ${i + 1}`,
-          kind: "flow",
-          value,
-          caption: "",
-        }));
-      },
-      [chain, branching],
-    );
-    await page.goto(previewURL);
-    await page.waitForFunction(() => window.__previewResult);
-    expect(await page.evaluate(() => window.__previewResult)).toEqual([
-      { where: "flow 1", warnings: [] },
-      { where: "flow 2", warnings: [] },
-    ]);
-    // The chain wraps into rows rather than one column down the page.
-    const rows = await page
-      .locator("figure.flow")
-      .first()
-      .locator(".flow-box")
-      .evaluateAll((boxes) =>
-        boxes.map((b) => {
-          const r = b.getBoundingClientRect();
-          return Math.round(r.top + r.height / 2);
-        }),
-      );
-    expect(new Set(rows).size).toBeLessThan(rows.length);
-  }
-});
-
-test("notes and an aligned column stand beside the main line on a wide page and fold under it on a phone", async ({
-  page,
-  previewURL,
-}) => {
-  const flow = {
+  const fold = {
     direction: "down",
     nodes: [
       { id: "start", text: "起点：两个读数相差很多", kind: "end" },
@@ -193,39 +149,9 @@ test("notes and an aligned column stand beside the main line on a wide page and 
       "ex0 > ex1 > ex2",
     ],
   };
-  for (const width of [1366, 390]) {
-    await page.setViewportSize({ width, height: 900 });
-    await page.addInitScript((value) => {
-      window.__previewFigures = [
-        { where: "fold", kind: "flow", value, caption: "" },
-      ];
-    }, flow);
-    await page.goto(previewURL);
-    await page.waitForFunction(() => window.__previewResult);
-    expect(await page.evaluate(() => window.__previewResult)).toEqual([
-      { where: "fold", warnings: [] },
-    ]);
-    const box = async (text: string) =>
-      page
-        .locator(".flow-box", { hasText: text })
-        .evaluate((n) => n.getBoundingClientRect().toJSON());
-    const one = await box("第一步");
-    const says = await box("读数跟着变");
-    if (width === 1366) expect(says.left).toBeGreaterThan(one.right);
-    else {
-      expect(says.top).toBeGreaterThan(one.bottom);
-      expect(says.left).toBeGreaterThan(one.left);
-    }
-  }
-});
-
-test("the preview page finds no layout problems in a crowded dated timeline", async ({
-  page,
-  previewURL,
-}) => {
   // Eight events in twelve years, four of them within four years, with long
   // labels and an undated pair: the case where leaders used to cross labels.
-  const timeline = {
+  const crowded = {
     axis: { from: 1964, to: 1976, every: 2 },
     events: [
       { date: 1964, text: "建立动物模型（麻醉大鼠，测化合物抑制多少胃酸）" },
@@ -249,28 +175,9 @@ test("the preview page finds no layout problems in a crowded dated timeline", as
     ],
     brackets: [{ from: 1964, to: 1976, text: "12 年" }],
   };
-  for (const width of [1366, 390]) {
-    await page.setViewportSize({ width, height: 900 });
-    await page.addInitScript((value) => {
-      window.__previewFigures = [
-        { where: "sample", kind: "timeline", value, caption: "" },
-      ];
-    }, timeline);
-    await page.goto(previewURL);
-    await page.waitForFunction(() => window.__previewResult);
-    expect(await page.evaluate(() => window.__previewResult)).toEqual([
-      { where: "sample", warnings: [] },
-    ]);
-  }
-});
-
-test("a monthly timeline with shapes, a legend and an accented marker lays out cleanly at both widths", async ({
-  page,
-  previewURL,
-}) => {
   // Dense dates within one year in two lanes: month ticks, every mark shape,
   // a marker with a line under the axis.
-  const timeline = {
+  const monthly = {
     markers: [{ date: "2023-06-15", below: "中期分析", accent: true }],
     lanes: [
       {
@@ -303,19 +210,47 @@ test("a monthly timeline with shapes, a legend and an accented marker lays out c
       { mark: "square", text: "结果" },
     ],
   };
+
+  const diagrams = [
+    { where: "chain", kind: "flow", value: chain, caption: "" },
+    { where: "branching", kind: "flow", value: branching, caption: "" },
+    { where: "fold", kind: "flow", value: fold, caption: "" },
+    { where: "crowded", kind: "timeline", value: crowded, caption: "" },
+    { where: "monthly", kind: "timeline", value: monthly, caption: "" },
+  ] as const;
+  await page.addInitScript((figures) => {
+    window.__previewFigures = [...figures];
+  }, diagrams);
   for (const width of [1366, 390]) {
     await page.setViewportSize({ width, height: 900 });
-    await page.addInitScript((value) => {
-      window.__previewFigures = [
-        { where: "sample", kind: "timeline", value, caption: "" },
-      ];
-    }, timeline);
     await page.goto(previewURL);
     await page.waitForFunction(() => window.__previewResult);
-    expect(await page.evaluate(() => window.__previewResult)).toEqual([
-      { where: "sample", warnings: [] },
-    ]);
-    const figure = page.locator("figure.timeline");
+    expect(await page.evaluate(() => window.__previewResult)).toEqual(
+      diagrams.map(({ where }) => ({ where, warnings: [] })),
+    );
+    // The chain wraps into rows rather than one column down the page.
+    const rows = await page
+      .locator('[data-preview="0"] figure.flow')
+      .locator(".flow-box")
+      .evaluateAll((boxes) =>
+        boxes.map((b) => {
+          const r = b.getBoundingClientRect();
+          return Math.round(r.top + r.height / 2);
+        }),
+      );
+    expect(new Set(rows).size).toBeLessThan(rows.length);
+    const box = async (text: string) =>
+      page
+        .locator('[data-preview="2"] .flow-box', { hasText: text })
+        .evaluate((n) => n.getBoundingClientRect().toJSON());
+    const one = await box("第一步");
+    const says = await box("读数跟着变");
+    if (width === 1366) expect(says.left).toBeGreaterThan(one.right);
+    else {
+      expect(says.top).toBeGreaterThan(one.bottom);
+      expect(says.left).toBeGreaterThan(one.left);
+    }
+    const figure = page.locator('[data-preview="4"] figure.timeline');
     await expect(figure.locator(".timeline-legend-item")).toHaveCount(3);
     if (width === 1366) {
       await expect(figure.locator(".timeline-tick")).toHaveText([

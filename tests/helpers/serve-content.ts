@@ -1,4 +1,4 @@
-import type { Server } from "node:http";
+import { createServer, type Server } from "node:http";
 import { cp, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -9,6 +9,7 @@ import { openRecords } from "../../server/web/records.ts";
 import { createWebServer } from "../../server/web/web.ts";
 import { withInstrumentChapters } from "./instrument-chapters.ts";
 import { requireBrowserBuild } from "./browser-build.ts";
+import { withPreviewServer } from "../../scripts/content/preview-server.ts";
 
 await requireBrowserBuild();
 const directory = await mkdtemp(join(tmpdir(), "il-content-browser-"));
@@ -20,6 +21,22 @@ const records = Array.from({ length: count }, (_, i) =>
 );
 let servers: Server[] = [];
 let stopping = false;
+const stopPreview = Promise.withResolvers<void>();
+let previewTask: Promise<void> | undefined;
+let previewURL: Promise<string> | undefined;
+
+async function listen(server: Server) {
+  await new Promise<void>((resolve, reject) => {
+    server.once("error", reject);
+    server.listen(0, "127.0.0.1", resolve);
+  });
+  servers.push(server);
+  const address = server.address();
+  if (!address || typeof address === "string")
+    throw new Error("Test server has no TCP address");
+  return address.port;
+}
+
 async function close() {
   if (stopping) return;
   stopping = true;
@@ -29,6 +46,8 @@ async function close() {
       return new Promise((resolve) => server.close(resolve));
     }),
   );
+  stopPreview.resolve();
+  await previewTask;
   for (const store of records) store.close();
   await rm(directory, { recursive: true, force: true });
 }
@@ -62,16 +81,35 @@ try {
       records: store,
       snapshot: join(releases, "current"),
     });
-    await new Promise<void>((resolve, reject) => {
-      server.once("error", reject);
-      server.listen(0, "127.0.0.1", resolve);
-    });
-    servers.push(server);
-    const address = server.address();
-    if (!address || typeof address === "string")
-      throw new Error("Test server has no TCP address");
-    ports.push(address.port);
+    ports.push(await listen(server));
   }
+  // The last port starts a single preview on demand. Its build lock is held
+  // for the server lifetime, so every worker uses the same running preview.
+  ports.push(
+    await listen(
+      createServer(async (_request, response) => {
+        if (!previewURL) {
+          const ready = Promise.withResolvers<string>();
+          previewURL = ready.promise;
+          previewTask = withPreviewServer(
+            join(directory, "preview-build"),
+            { entries: {}, uses: {} },
+            [],
+            async (url) => {
+              ready.resolve(url);
+              await stopPreview.promise;
+            },
+          ).catch(ready.reject);
+        }
+        try {
+          response.end(await previewURL);
+        } catch (error) {
+          response.statusCode = 500;
+          response.end(String(error));
+        }
+      }),
+    ),
+  );
   console.log(`Test server ports: ${ports.join(",")}`);
 } catch (error) {
   console.error((error as Error).message);

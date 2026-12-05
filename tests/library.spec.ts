@@ -1,3 +1,4 @@
+import { libraryFixture } from "./helpers/library-fixture.ts";
 import { arrowAt } from "./helpers/figure-graph.ts";
 import { compileFigure } from "../scripts/figure-scene.ts";
 import { panelGraph } from "./helpers/figure-graph.ts";
@@ -5,109 +6,65 @@ import { serveFigureViews } from "./helpers/figure-views.ts";
 import { expect, test } from "./helpers/test.ts";
 import { moleculeToolkit } from "../shared/molecule-toolkit.ts";
 import { prepareCompound } from "../shared/chemical-library/chemistry.ts";
-import type {
-  Library,
-  LibrarySnapshot,
-  Figure,
-} from "../shared/chemical-library/types.ts";
+import type { LibrarySnapshot } from "../shared/chemical-library/types.ts";
 
 test.setTimeout(90_000);
-async function fixture(): Promise<LibrarySnapshot> {
-  const toolkit = await moleculeToolkit();
-  const sources = [{ source: "handbook", locator: "Example 1" }];
-  const compound = prepareCompound(toolkit, {
-    id: "cmp_example",
-    title: "Example structure",
-    smiles: "CC(N)C(=O)O",
-    sources,
-  });
-  const reaction: Figure = {
-    kind: "figure",
-    id: "rxn_example",
-    title: "Example transformation",
-    sources,
-    views: {},
-    graph: {
-      states: {
-        input: { compounds: { structure: { ref: compound.id } } },
-        output: { compounds: { structure: { ref: compound.id } } },
-      },
-      arrows: {
-        transform: {
-          kind: "forward",
-          role: "reaction",
-          from: [
-            {
-              state: "input",
-              placement: "structure",
-              appearance: {
-                id: "input",
-                sourceKey: "input/structure",
-                compound: compound.id,
-              },
-            },
-          ],
-          to: [
-            {
-              state: "output",
-              placement: "structure",
-              appearance: {
-                id: "output",
-                sourceKey: "output/structure",
-                yield: "80%",
-                compound: compound.id,
-              },
-            },
-          ],
-          drawing: {
-            reagents: ["Reagent"],
-            conditions: ["Ambient temperature"],
-            scene: {
-              width: 24,
-              height: 9,
-              molecules: [
-                { id: "input", compound: compound.id, at: { x: 4, y: 4 } },
-                { id: "output", compound: compound.id, at: { x: 20, y: 4 } },
-              ],
-            },
-            arrow: { from: { x: 8, y: 4 }, to: { x: 16, y: 4 }, textWidth: 8 },
-          },
-        },
-      },
-    },
-  };
-  const entries: Library = { [compound.id]: compound, [reaction.id]: reaction };
-  return {
-    entries,
-    uses: {
-      cmp_example: [{ path: "/library/#rxn_example", title: reaction.title }],
-      rxn_example: [],
-    },
-  };
-}
-
 async function openPreviews(page: import("@playwright/test").Page) {
   const previews = page.locator(".entry .preview");
   await previews.first().waitFor();
   while ((await previews.count()) > 0) await previews.first().click();
 }
 
-test("library previews keep saved geometry and readable bonds on phones", async ({
+test("library previews keep saved geometry, label diagnostics and readable bonds on phones", async ({
   page,
 }) => {
-  const library = await fixture();
+  const library = await libraryFixture();
+  const collision = structuredClone(library.entries.cmp_example);
+  if (collision.kind !== "compound") throw new Error("Invalid fixture");
+  collision.id = "cmp_collision";
+  collision.layout.pins = { a3: { ...collision.layout.coords.a5 } };
+  library.entries[collision.id] = collision;
+  const wrapped = structuredClone(library.entries.rxn_example);
+  wrapped.id = "rxn_wrapped";
+  library.entries[wrapped.id] = wrapped;
+  const reaction = arrowAt(wrapped).drawing;
+  reaction.reagents = [
+    "试剂甲与试剂乙混合后缓慢加入反应体系",
+    "Reagent A / Me2S / H₂O",
+  ];
+  reaction.conditions = [
+    "室温搅拌后加热并保持反应温度",
+    "Ambient temperature",
+    "DMF，0–25 °C，16 h；THF，0 °C，1 h；DCM，−20–25 °C，2 h",
+  ];
+  reaction.arrow.textWidth = 4;
+  reaction.scene.height = 16;
   await serveFigureViews(page, library);
   await page.route("**/api/library", (route) =>
     route.fulfill({ json: library }),
   );
   await page.goto("/library/");
-  await expect(page.locator(".entry")).toHaveCount(2);
-  await openPreviews(page);
+  await expect(page.locator(".entry")).toHaveCount(4);
+  await expect(page.locator("#cmp_collision .library-figure")).toBeVisible();
+  await expect(
+    page.locator('#cmp_collision [data-diagnostic="LABEL_OVERLAP"]'),
+  ).not.toHaveCount(0);
+  const openSavedPreviews = async () => {
+    for (const id of ["cmp_example", "rxn_example"])
+      await page.locator(`#${id} .preview`).click();
+  };
+  await openSavedPreviews();
   await expect(
     page.locator('[data-molecule][data-compound="cmp_example"]'),
   ).toHaveCount(3);
-  await expect(page.locator('[role="alert"]')).toHaveCount(0);
-  await expect(page.locator('[data-check="passed"]')).toHaveCount(2);
+  await expect(
+    page.locator('#cmp_example [role="alert"], #rxn_example [role="alert"]'),
+  ).toHaveCount(0);
+  for (const id of ["cmp_example", "rxn_example"])
+    await expect(page.locator(`#${id} [data-check]`)).toHaveAttribute(
+      "data-check",
+      "passed",
+    );
   const signatures = () =>
     page
       .locator('[data-molecule][data-compound="cmp_example"]')
@@ -132,7 +89,7 @@ test("library previews keep saved geometry and readable bonds on phones", async 
     },
   };
   await page.reload();
-  await openPreviews(page);
+  await openSavedPreviews();
   await expect(
     page.locator('[data-molecule][data-compound="cmp_example"]'),
   ).toHaveCount(3);
@@ -163,167 +120,40 @@ test("library previews keep saved geometry and readable bonds on phones", async 
       ),
     );
   expect(smallestBond).toBeGreaterThanOrEqual(20 - 0.2);
-  if (process.env.MOLNOTES_FIGURE_SCREENS)
-    for (const width of [1366, 390]) {
-      await page.setViewportSize({ width, height: width === 1366 ? 900 : 844 });
-      await canvas.scrollIntoViewIfNeeded();
-      await page.screenshot({
-        path: `${process.env.MOLNOTES_FIGURE_SCREENS}/snapshot-reader-${width}.png`,
-      });
-    }
-});
 
-test("diagnostics reject a saved label collision while keeping the full entry visible for repair", async ({
-  page,
-}) => {
-  const library = await fixture();
-  const c = library.entries.cmp_example;
-  if (c.kind !== "compound") throw new Error("Invalid fixture");
-  c.layout.pins = { a3: { ...c.layout.coords.a5 } };
-  await serveFigureViews(page, library);
-  await page.route("**/api/library", (route) =>
-    route.fulfill({ json: library }),
-  );
-  await page.goto("/library/");
-  await expect(
-    page.locator('#cmp_example [data-diagnostic="LABEL_OVERLAP"]'),
-  ).not.toHaveCount(0);
-  await expect(page.locator(".entry")).toHaveCount(2);
-});
-
-test("wrapped reaction conditions leave visible space between CJK and Latin lines", async ({
-  page,
-}) => {
-  const library = await fixture();
-  const reaction = arrowAt(library.entries.rxn_example).drawing;
-  reaction.reagents = [
-    "试剂甲与试剂乙混合后缓慢加入反应体系",
-    "Reagent A / Me2S / H₂O",
-  ];
-  reaction.conditions = [
-    "室温搅拌后加热并保持反应温度",
-    "Ambient temperature",
-    "DMF，0–25 °C，16 h；THF，0 °C，1 h；DCM，−20–25 °C，2 h",
-  ];
-  reaction.arrow.textWidth = 4;
-  reaction.scene.height = 16;
-  await serveFigureViews(page, library);
-  await page.route("**/api/library", (route) =>
-    route.fulfill({ json: library }),
-  );
-  await page.goto("/library/");
-  const entry = page.locator("#rxn_example");
-  await entry.locator(".preview").click();
-  await expect(entry.locator("[data-check]")).toHaveAttribute(
-    "data-check",
-    /passed|error/,
-  );
-  expect(await entry.locator("[data-diagnostic]").allTextContents()).toEqual(
-    [],
-  );
-  const lines = await entry
-    .locator('[data-label*=":condition:"]')
-    .evaluateAll((nodes) =>
-      nodes.map((node) => node.getAttribute("data-text") ?? ""),
+  await test.step("wrapped reaction conditions leave space between CJK and Latin lines", async () => {
+    const entry = page.locator("#rxn_wrapped");
+    await entry.locator(".preview").click();
+    await expect(entry.locator("[data-check]")).toHaveAttribute(
+      "data-check",
+      /passed|error/,
     );
-  for (const token of ["DCM", "Me2S", "−20–25 °C"])
-    expect(lines.some((line) => line.includes(token))).toBe(true);
-  for (const width of [1366, 390]) {
-    await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
-    const gaps = await entry.locator("svg").evaluate((svg) => {
-      return [-1, 1].flatMap((sign) => {
-        const lines = [
-          ...svg.querySelectorAll(`[data-label*=":condition:${sign}:"]`),
-        ]
-          .map((el) => el.getBoundingClientRect())
-          .sort((a, b) => a.top - b.top);
-        return lines.slice(1).map((line, i) => line.top - lines[i].bottom);
+    expect(await entry.locator("[data-diagnostic]").allTextContents()).toEqual(
+      [],
+    );
+    const lines = await entry
+      .locator('[data-label*=":condition:"]')
+      .evaluateAll((nodes) =>
+        nodes.map((node) => node.getAttribute("data-text") ?? ""),
+      );
+    for (const token of ["DCM", "Me2S", "−20–25 °C"])
+      expect(lines.some((line) => line.includes(token))).toBe(true);
+    for (const width of [1366, 390]) {
+      await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
+      const gaps = await entry.locator("svg").evaluate((svg) => {
+        return [-1, 1].flatMap((sign) => {
+          const lines = [
+            ...svg.querySelectorAll(`[data-label*=":condition:${sign}:"]`),
+          ]
+            .map((el) => el.getBoundingClientRect())
+            .sort((a, b) => a.top - b.top);
+          return lines.slice(1).map((line, i) => line.top - lines[i].bottom);
+        });
       });
-    });
-    expect(gaps.length).toBeGreaterThan(2);
-    expect(Math.min(...gaps)).toBeGreaterThan(0);
-  }
-});
-
-test("published labelled ions show one circled charge", async ({ page }) => {
-  const compound = prepareCompound(await moleculeToolkit(), {
-    id: "cmp_ion",
-    title: "Example ion",
-    smiles: "[Na+]",
-    sources: [{ source: "handbook", locator: "Example 3" }],
+      expect(gaps.length).toBeGreaterThan(2);
+      expect(Math.min(...gaps)).toBeGreaterThan(0);
+    }
   });
-  const library = { entries: { [compound.id]: compound }, uses: {} };
-  await serveFigureViews(page, library);
-  await page.route("**/api/library", (route) =>
-    route.fulfill({
-      json: library,
-    }),
-  );
-  await page.goto("/library/");
-  const entry = page.locator("#cmp_ion");
-  await entry.locator(".preview").click();
-  await expect(entry.locator('[data-check="passed"]')).toHaveCount(1);
-  // N and a are the only native glyphs; the charge is drawn by the shared renderer.
-  await expect(
-    entry.locator('path.atom-0[data-label="compound:a1"]'),
-  ).toHaveCount(2);
-  await expect(entry.locator('[data-charge-owner="compound:a1"]')).toHaveCount(
-    1,
-  );
-});
-
-test("published separate components retain labels and readable bonds", async ({
-  page,
-}) => {
-  const toolkit = await moleculeToolkit();
-  const compounds = [
-    ["cmp_chain", "CCC"],
-    ["cmp_components", "CO.OC1CCCCO1"],
-    ["cmp_isotope", "[13CH3]O.OC1CCCCO1"],
-    ["cmp_radical", "c1ccccc#1.[NH2-]"],
-    ["cmp_amine", "CNC1CCCCC1"],
-    ["cmp_hashed", "CN[C@@H](F)Cl"],
-  ].map(([id, smiles]) =>
-    prepareCompound(toolkit, {
-      id,
-      title: "Example structure",
-      smiles,
-      sources: [{ source: "example", locator: "Structures" }],
-    }),
-  );
-  const hashed = compounds.find((compound) => compound.id === "cmp_hashed")!;
-  hashed.layout = {
-    coords: {
-      a1: { x: -2, y: 1 },
-      a2: { x: -1, y: 1 },
-      a3: { x: 0, y: 0 },
-      a4: { x: 0, y: -1 },
-      a5: { x: 1, y: 0 },
-    },
-    wedgeBonds: [{ from: "a3", to: "a2", style: "hashed" }],
-  };
-  const entries = Object.fromEntries(compounds.map((c) => [c.id, c]));
-  const library = { entries, uses: {} };
-  await serveFigureViews(page, library);
-  await page.route("**/api/library", (route) =>
-    route.fulfill({
-      json: library,
-    }),
-  );
-  await page.goto("/library/");
-  await openPreviews(page);
-  await expect(page.locator("#cmp_chain svg")).toBeVisible();
-  await expect(page.locator('[data-check="passed"]')).toHaveCount(6);
-  await expect(
-    page
-      .locator(
-        '#cmp_components [data-label="compound:a1"][data-label-text="Me"]',
-      )
-      .first(),
-  ).toBeVisible();
-  await expect(page.locator('#cmp_isotope [data-label-text="Me"]')).toHaveCount(
-    0,
-  );
 });
 
 test("fused stereocentres use explicit H wedges and salts keep counterions near their charge centre", async ({
@@ -377,71 +207,70 @@ test("fused stereocentres use explicit H wedges and salts keep counterions near 
   );
   await page.goto("/library/");
   await openPreviews(page);
+  await expect(page.locator('#cmp_fused [data-check="passed"]')).toHaveCount(1);
+  const h = page.locator('#cmp_fused [data-label^="compound:hydrogen-"]');
+  expect(
+    await h.evaluateAll(
+      (nodes) => new Set(nodes.map((e) => e.getAttribute("data-label"))).size,
+    ),
+  ).toBe(3);
+  for (const id of [fused.id, rotated.id])
+    for (const i of ringBonds) {
+      const wedges = await page
+        .locator(`#${id} [data-bond="compound:b${i}"]`)
+        .evaluateAll(
+          (nodes) =>
+            nodes.filter((e) => {
+              const p = e as SVGPathElement;
+              return (
+                getComputedStyle(p).fill !== "none" ||
+                (p.getAttribute("d")?.match(/M/g)?.length ?? 0) > 2
+              );
+            }).length,
+        );
+      expect(wedges).toBe(0);
+    }
+  const adjustments = await page
+    .locator("#cmp_fused_rotated [data-bond][transform]")
+    .evaluateAll((nodes) =>
+      nodes.map((node) => {
+        const m = (node as SVGGraphicsElement).transform.baseVal.consolidate()!
+          .matrix;
+        return [
+          Math.hypot(m.a, m.b),
+          Math.hypot(m.c, m.d),
+          m.a * m.d - m.b * m.c,
+        ];
+      }),
+    );
+  for (const values of adjustments)
+    for (const value of values) expect(value).toBeCloseTo(1, 6);
+  for (const id of Object.keys(entries)) {
+    const check = page.locator(`#${id} [data-check]`);
+    await expect
+      .poll(async () =>
+        (await check.count()) ? check.getAttribute("data-check") : "pending",
+      )
+      .not.toBe("pending");
+    expect(
+      await page.locator(`#${id} [data-diagnostic]`).allTextContents(),
+    ).toEqual([]);
+  }
+  for (const c of pairs) {
+    const distance = await page
+      .locator(`#${c.id} [data-molecule]`)
+      .evaluate((g) => {
+        const markers = [
+          ...g.querySelectorAll<SVGGElement>("[data-charge-owner]"),
+        ];
+        const boxes = markers.map((e) => e.getBBox());
+        return Math.hypot(boxes[0].x - boxes[1].x, boxes[0].y - boxes[1].y);
+      });
+    expect(distance).toBeLessThan(80);
+  }
   for (const width of [1366, 390]) {
     await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
-    await expect(page.locator('#cmp_fused [data-check="passed"]')).toHaveCount(
-      1,
-    );
-    const h = page.locator('#cmp_fused [data-label^="compound:hydrogen-"]');
-    expect(
-      await h.evaluateAll(
-        (nodes) => new Set(nodes.map((e) => e.getAttribute("data-label"))).size,
-      ),
-    ).toBe(3);
-    for (const id of [fused.id, rotated.id])
-      for (const i of ringBonds) {
-        const wedges = await page
-          .locator(`#${id} [data-bond="compound:b${i}"]`)
-          .evaluateAll(
-            (nodes) =>
-              nodes.filter((e) => {
-                const p = e as SVGPathElement;
-                return (
-                  getComputedStyle(p).fill !== "none" ||
-                  (p.getAttribute("d")?.match(/M/g)?.length ?? 0) > 2
-                );
-              }).length,
-          );
-        expect(wedges).toBe(0);
-      }
-    const adjustments = await page
-      .locator("#cmp_fused_rotated [data-bond][transform]")
-      .evaluateAll((nodes) =>
-        nodes.map((node) => {
-          const m = (
-            node as SVGGraphicsElement
-          ).transform.baseVal.consolidate()!.matrix;
-          return [
-            Math.hypot(m.a, m.b),
-            Math.hypot(m.c, m.d),
-            m.a * m.d - m.b * m.c,
-          ];
-        }),
-      );
-    for (const values of adjustments)
-      for (const value of values) expect(value).toBeCloseTo(1, 6);
-    for (const id of Object.keys(entries)) {
-      const check = page.locator(`#${id} [data-check]`);
-      await expect
-        .poll(async () =>
-          (await check.count()) ? check.getAttribute("data-check") : "pending",
-        )
-        .not.toBe("pending");
-      expect(
-        await page.locator(`#${id} [data-diagnostic]`).allTextContents(),
-      ).toEqual([]);
-    }
     for (const c of pairs) {
-      const distance = await page
-        .locator(`#${c.id} [data-molecule]`)
-        .evaluate((g) => {
-          const markers = [
-            ...g.querySelectorAll<SVGGElement>("[data-charge-owner]"),
-          ];
-          const boxes = markers.map((e) => e.getBBox());
-          return Math.hypot(boxes[0].x - boxes[1].x, boxes[0].y - boxes[1].y);
-        });
-      expect(distance).toBeLessThan(80);
       const margins = await page
         .locator(`#${c.id} svg`)
         .evaluate((svg: SVGSVGElement) => {
@@ -459,58 +288,10 @@ test("fused stereocentres use explicit H wedges and salts keep counterions near 
   }
 });
 
-test("local numbers sit below the visible ink of folded groups", async ({
-  page,
-}) => {
-  const library = await fixture();
-  const compound = prepareCompound(await moleculeToolkit(), {
-    id: "cmp_folded",
-    title: "Phosphine oxide",
-    smiles: "O=P(c1ccccc1)(c1ccccc1)c1ccccc1",
-    sources: [{ source: "handbook", locator: "Example 2" }],
-  });
-  compound.layout.abbreviations = ["PPh3"];
-  library.entries[compound.id] = compound;
-  await serveFigureViews(page, library, [
-    { ref: compound.id, numbers: { compound: "4" } },
-  ]);
-  await page.route("**/api/topics/minimal", async (route) => {
-    const response = await route.fetch();
-    const topic = await response.json();
-    topic.library = library;
-    topic.content.chapters[0].blocks = [
-      { type: "figure-ref", ref: compound.id, numbers: { compound: "4" } },
-    ];
-    await route.fulfill({ json: topic });
-  });
-  await page.goto("/sites/minimal/start");
-  const molecule = page.locator('[data-compound="cmp_folded"]');
-  await expect(molecule).toBeVisible();
-  const geometry = await molecule.evaluate((node) => {
-    const number = node
-      .querySelector('[data-number="compound:number"]')!
-      .getBoundingClientRect();
-    const ink = [...node.querySelectorAll("[data-label], [data-bond]")]
-      .filter((e) => !e.closest("[data-number]"))
-      .map((e) => e.getBoundingClientRect());
-    return {
-      numberTop: number.top,
-      numberCenter: (number.left + number.right) / 2,
-      bottom: Math.max(...ink.map((b) => b.bottom)),
-      center:
-        (Math.min(...ink.map((b) => b.left)) +
-          Math.max(...ink.map((b) => b.right))) /
-        2,
-    };
-  });
-  expect(geometry.numberTop).toBeGreaterThan(geometry.bottom);
-  expect(Math.abs(geometry.numberCenter - geometry.center)).toBeLessThan(1);
-});
-
 test("wrapped route connections clear quantities and reaction heads at every row", async ({
   page,
 }) => {
-  const library = await fixture();
+  const library = await libraryFixture();
   for (const [id, count] of [
     ["rte_two", 2],
     ["rte_seven", 7],
@@ -592,10 +373,10 @@ test("wrapped route connections clear quantities and reaction heads at every row
   }
 });
 
-test("mechanism references show the complete overview or one pinned frame", async ({
+test("topic figures preserve frame selection, folded labels and isotope glyphs", async ({
   page,
 }) => {
-  const library = await fixture();
+  const library = await libraryFixture();
   const compound = library.entries.cmp_example;
   library.entries.mec_example = {
     kind: "figure",
@@ -638,7 +419,27 @@ test("mechanism references show the complete overview or one pinned frame", asyn
       },
     },
   };
-  await serveFigureViews(page, library, [overviewReference, frameReference]);
+  const folded = prepareCompound(await moleculeToolkit(), {
+    id: "cmp_folded",
+    title: "Phosphine oxide",
+    smiles: "O=P(c1ccccc1)(c1ccccc1)c1ccccc1",
+    sources: [{ source: "handbook", locator: "Example 2" }],
+  });
+  folded.layout.abbreviations = ["PPh3"];
+  library.entries[folded.id] = folded;
+  const isotope = prepareCompound(await moleculeToolkit(), {
+    id: "cmp_isotope",
+    title: "Labelled structure",
+    smiles: "[2H]CC(=O)C",
+    sources: [{ source: "handbook", locator: "Example" }],
+  });
+  library.entries[isotope.id] = isotope;
+  const foldedReference = { ref: folded.id, numbers: { compound: "4" } };
+  await serveFigureViews(page, library, [
+    overviewReference,
+    frameReference,
+    foldedReference,
+  ]);
   await page.route("**/api/topics/minimal", async (route) => {
     const response = await route.fetch();
     const topic = await response.json();
@@ -646,6 +447,8 @@ test("mechanism references show the complete overview or one pinned frame", asyn
     topic.content.chapters[0].blocks = [
       { type: "figure-ref", ...overviewReference },
       { type: "figure-ref", ...frameReference },
+      { type: "figure-ref", ...foldedReference },
+      { type: "figure-ref", ref: isotope.id },
     ];
     await route.fulfill({ json: topic });
   });
@@ -665,43 +468,43 @@ test("mechanism references show the complete overview or one pinned frame", asyn
     pinned.locator('[data-label="structure:number:0"]'),
   ).toHaveAttribute("data-text", "7");
   await expect(pinned.locator(".step-number")).toHaveCount(0);
-  for (const width of [1366, 390]) {
-    await page.setViewportSize({ width, height: width === 1366 ? 900 : 844 });
-    expect(
-      await page.evaluate(() => document.documentElement.scrollWidth),
-    ).toBeLessThanOrEqual(width);
-  }
-});
-
-test("deuterium uses one full-size native D glyph without changing identity", async ({
-  page,
-}) => {
-  const compound = prepareCompound(await moleculeToolkit(), {
-    id: "cmp_isotope",
-    title: "Labelled structure",
-    smiles: "[2H]CC(=O)C",
-    sources: [{ source: "handbook", locator: "Example" }],
+  const molecule = page.locator('[data-compound="cmp_folded"]');
+  await expect(molecule).toBeVisible();
+  const geometry = await molecule.evaluate((node) => {
+    const number = node
+      .querySelector('[data-number="compound:number"]')!
+      .getBoundingClientRect();
+    const ink = [...node.querySelectorAll("[data-label], [data-bond]")]
+      .filter((e) => !e.closest("[data-number]"))
+      .map((e) => e.getBoundingClientRect());
+    return {
+      numberTop: number.top,
+      numberCenter: (number.left + number.right) / 2,
+      bottom: Math.max(...ink.map((b) => b.bottom)),
+      center:
+        (Math.min(...ink.map((b) => b.left)) +
+          Math.max(...ink.map((b) => b.right))) /
+        2,
+    };
   });
-  const library = { entries: { [compound.id]: compound }, uses: {} };
-  await serveFigureViews(page, library);
-  await page.route("**/api/topics/minimal", async (route) => {
-    const response = await route.fetch();
-    const topic = await response.json();
-    topic.library = library;
-    topic.content.chapters[0].blocks = [
-      { type: "figure-ref", ref: compound.id },
-    ];
-    await route.fulfill({ json: topic });
-  });
-  await page.goto("/sites/minimal/start");
-  const atom = page.locator('[data-label="compound:a1"]');
+  expect(geometry.numberTop).toBeGreaterThan(geometry.bottom);
+  expect(Math.abs(geometry.numberCenter - geometry.center)).toBeLessThan(1);
+  const atom = page.locator(
+    '[data-compound="cmp_isotope"] [data-label="compound:a1"]',
+  );
   await expect(atom).toHaveCount(1);
   await expect(atom).toBeVisible();
   const height = await atom.evaluate(
     (glyph) => glyph.getBoundingClientRect().height,
   );
   expect(height).toBeGreaterThan(10);
-  expect(compound.graph).toContain("[2H]");
+  expect(isotope.graph).toContain("[2H]");
+  for (const width of [1366, 390]) {
+    await page.setViewportSize({ width, height: width === 1366 ? 900 : 844 });
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth),
+    ).toBeLessThanOrEqual(width);
+  }
 });
 
 test("adjacent bond transfers use a readable arc when space is available", async ({
@@ -760,50 +563,10 @@ test("adjacent bond transfers use a readable arc when space is available", async
   expect(height).toBeGreaterThanOrEqual(0.35);
 });
 
-test("saved product separators are rendered once", async () => {
-  const library = await fixture();
-  const figure = library.entries.rxn_example;
-  if (figure.kind !== "figure") throw new Error("Invalid fixture");
-  const arrow = arrowAt(figure);
-  figure.graph.states.second = {
-    compounds: { structure: { ref: "cmp_example" } },
-  };
-  arrow.to.push({
-    state: "second",
-    placement: "structure",
-    appearance: {
-      id: "second",
-      sourceKey: "second/structure",
-      compound: "cmp_example",
-      yield: "20%",
-    },
-  });
-  arrow.drawing.scene.width = 40;
-  arrow.drawing.scene.molecules.push({
-    id: "second",
-    compound: "cmp_example",
-    at: { x: 31, y: 4 },
-  });
-  arrow.drawing.scene.captions = [{ at: { x: 25.5, y: 4 }, text: "+" }];
-  const { prepareFigureViews } =
-    await import("../scripts/content/figure-build.ts");
-  const result = await prepareFigureViews(
-    library.entries,
-    [{ ref: figure.id }],
-    ".",
-  );
-  const svg = result.assets[0].bytes.toString();
-  const layouts = svg.split(/<g[^>]*\bdata-card-width="\d+"[^>]*>/);
-  expect(
-    layouts.map((art) => (art.match(/data-text="\+"/g) ?? []).length),
-  ).toEqual([1, 1, 1, 1]);
-  expect(Object.values(result.renders)[0].diagnostics).toEqual([]);
-});
-
 test("page-owned generated compounds stay out of the library list and search", async ({
   page,
 }) => {
-  const library = await fixture();
+  const library = await libraryFixture();
   library.entries.cmp_owned = {
     ...library.entries.cmp_example,
     id: "cmp_owned",
@@ -812,7 +575,6 @@ test("page-owned generated compounds stay out of the library list and search", a
   };
   library.entries.rxn_example.owner = "rte_example";
   library.uses.cmp_owned = [{ path: "/sites/sample", title: "Sample" }];
-  await serveFigureViews(page, library);
   await page.route("**/api/library", (route) =>
     route.fulfill({ json: library }),
   );

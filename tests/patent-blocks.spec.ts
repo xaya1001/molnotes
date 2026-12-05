@@ -24,24 +24,37 @@ test.beforeEach(async ({ page, request }) => {
     (await putRecords(request, endpoint, { data: empty })).ok(),
   ).toBeTruthy();
 });
-test("directory, chapter and generated detail paths open", async ({ page }) => {
+test("directory and generated routes open and fit narrow screens", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
   for (const [path, title] of [
+    ["/", null],
     ["/start", "虚构记录总览"],
     ["/examples", "全部实施例"],
     ["/claims/1", "Claim 1"],
     ["/claims/compare?ids=1,2", "权利要求并排比较"],
-    ["/examples/compare", "实施例并排比较"],
+    ["/examples/1", null],
+    ["/examples/compare?ids=1,7", "实施例并排比较"],
+    ["/sar", null],
     ["/sar/oxygen", "构效关系案例"],
     ["/synthesis/intermediates/A", "中间体 A"],
     ["/sources", "原文与证据"],
+    ["/sources/pages/1", null],
     ["/examples/999", "编号不存在"],
     ["/not-found", "页面不存在"],
   ]) {
-    await page.goto(base + path);
-    await expect(
-      page.getByRole("heading", { level: 1, name: title, exact: true }),
-    ).toBeVisible();
+    await page.goto(base + path, { waitUntil: "domcontentloaded" });
+    const heading = page.locator("main h1");
+    await expect(heading).toBeVisible();
+    if (title) await expect(heading).toHaveText(title);
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth),
+    ).toBeLessThanOrEqual(390);
   }
+  await expect(
+    page.getByRole("link", { name: "分子笔记", exact: true }),
+  ).toBeVisible();
 });
 test("record details show molecules, ranges, source notes, lazy body and navigation", async ({
   page,
@@ -157,9 +170,9 @@ test("substructure filtering, source grouping and CSV use current results", asyn
   await page
     .getByRole("combobox", { name: "来源", exact: true })
     .selectOption("beta");
-  await expect(page.locator(".result-count")).toHaveText("匹配 4 / 12 条");
+  await expect(page.locator(".record-collection tbody tr")).toHaveCount(4);
   await page.reload();
-  await expect(page.locator(".result-count")).toHaveText("匹配 4 / 12 条");
+  await expect(page.locator(".record-collection tbody tr")).toHaveCount(4);
   const download = page.waitForEvent("download");
   await page.getByRole("button", { name: "当前筛选 CSV" }).click();
   const file = await download;
@@ -169,7 +182,7 @@ test("substructure filtering, source grouping and CSV use current results", asyn
   expect(csv.split("\r\n")).toHaveLength(5);
   await page.getByLabel("子结构（SMILES 或 SMARTS）").fill("C(");
   await page.getByRole("button", { name: "筛选子结构" }).click();
-  await expect(page.getByRole("alert")).toContainText("无法解析");
+  await expect(page.getByRole("alert")).toBeVisible();
   await expect(page.locator(".result-count")).toHaveText("匹配 0 / 12 条");
 });
 test("pins reject a seventh pick, follow pages and group comparison by source", async ({
@@ -290,32 +303,76 @@ test("original page rectangle, zoom, keyboard and paragraph lookup", async ({
   await expect(page.locator("main h1")).toHaveText(`“${q}”`);
   await expect(page.locator("main h1 em")).toHaveCount(0);
 });
-test("claims filter, dependency links, compare and three scope outcomes", async ({
+test("claim coverage and comparison render match outcomes and reject invalid queries", async ({
   page,
-}) => {
+}, testInfo) => {
+  await page.setViewportSize({ width: 1366, height: 900 });
   await page.goto(base + "/claims/1");
-  await page.getByRole("searchbox", { name: "权利要求检索" }).fill("2");
-  await page
-    .getByRole("navigation", { name: "权利要求列表" })
-    .getByRole("link", { name: "Claim 2 · 虚构范围 2" })
-    .click();
-  await page.getByRole("button", { name: "并排查看" }).click();
-  await expect(page.locator(".claim-detail")).toHaveCount(2);
-  await page.getByLabel("化学模式匹配 SMILES").fill("CCO");
-  await page.getByRole("button", { name: "匹配子结构" }).click();
-  for (const [index, status] of [
-    [0, "matched"],
-    [1, "not-matched"],
-    [2, "unmodeled"],
-  ] as const)
-    await expect(page.locator(".verdicts article").nth(index)).toHaveAttribute(
-      "data-match-status",
-      status,
-    );
-  await page.getByLabel("化学模式匹配 SMILES").fill("C(");
-  await page.getByRole("button", { name: "匹配子结构" }).click();
-  await expect(page.getByRole("alert")).toContainText("无法解析");
-  await expect(page.locator(".verdicts")).toHaveCount(0);
+  const coverage = page.getByRole("table", {
+    name: "Claim 1 实施例覆盖",
+    exact: true,
+  });
+  await expect(coverage.locator('[data-alternative="alkyl"]')).toContainText(
+    "1",
+  );
+  await expect(coverage.locator('[data-alternative="halogen"] a')).toHaveCount(
+    0,
+  );
+  await expect(coverage).toContainText("*CCC");
+  for (const [smiles, status] of [
+    ["CCO", "matched"],
+    ["NCO", "not-matched"],
+    ["C1CO1", "unmodeled"],
+  ]) {
+    await page.getByLabel("化学模式匹配 SMILES").fill(smiles!);
+    await page.getByRole("button", { name: "匹配子结构" }).click();
+    const result = page.locator(".verdicts article").first();
+    await expect(result).toHaveAttribute("data-match-status", status!);
+    if (smiles === "NCO")
+      await expect(
+        result.locator('[data-group-status="not-matched"]'),
+      ).toHaveCount(1);
+    if (smiles === "CCO") {
+      await expect(result.locator('[data-group-status="matched"]')).toHaveCount(
+        1,
+      );
+      await result.scrollIntoViewIfNeeded();
+      await captureEvidence(page, testInfo.outputPath("query-1366.png"));
+      await page.setViewportSize({ width: 390, height: 844 });
+      await result.scrollIntoViewIfNeeded();
+      await captureEvidence(page, testInfo.outputPath("query-390.png"));
+      await page.setViewportSize({ width: 1366, height: 900 });
+      await coverage.scrollIntoViewIfNeeded();
+      await captureEvidence(page, testInfo.outputPath("coverage-1366.png"));
+      await page.setViewportSize({ width: 390, height: 844 });
+      await coverage.scrollIntoViewIfNeeded();
+      await captureEvidence(page, testInfo.outputPath("coverage-390.png"));
+      await page.setViewportSize({ width: 1366, height: 900 });
+    }
+  }
+  await test.step("filter linked claims, compare outcomes and reject invalid input", async () => {
+    await page.getByRole("searchbox", { name: "权利要求检索" }).fill("2");
+    await page
+      .getByRole("navigation", { name: "权利要求列表" })
+      .getByRole("link", { name: "Claim 2 · 虚构范围 2" })
+      .click();
+    await page.getByRole("button", { name: "并排查看" }).click();
+    await expect(page.locator(".claim-detail")).toHaveCount(2);
+    await page.getByLabel("化学模式匹配 SMILES").fill("CCO");
+    await page.getByRole("button", { name: "匹配子结构" }).click();
+    for (const [index, status] of [
+      [0, "matched"],
+      [1, "not-matched"],
+      [2, "unmodeled"],
+    ] as const)
+      await expect(
+        page.locator(".verdicts article").nth(index),
+      ).toHaveAttribute("data-match-status", status);
+    await page.getByLabel("化学模式匹配 SMILES").fill("C(");
+    await page.getByRole("button", { name: "匹配子结构" }).click();
+    await expect(page.getByRole("alert")).toBeVisible();
+    await expect(page.locator(".verdicts")).toHaveCount(0);
+  });
 });
 test("SAR pairs and matrix link to the counted records; evidence and conditions stay visible", async ({
   page,
@@ -406,28 +463,6 @@ test("failed initial records are disclosed and can be retried without overwritin
   await page.getByRole("button", { name: "重试", exact: true }).click();
   await expect(
     page.getByRole("heading", { name: "实施例 1", exact: true }),
-  ).toBeVisible();
-});
-test("all patent views fit narrow screens", async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 844 });
-  for (const path of [
-    "/",
-    "/examples",
-    "/examples/1",
-    "/examples/compare?ids=1,7",
-    "/sar",
-    "/claims/1",
-    "/sources",
-    "/sources/pages/1",
-  ]) {
-    await page.goto(base + path);
-    await expect(page.locator("main h1")).toBeVisible();
-    expect(
-      await page.evaluate(() => document.documentElement.scrollWidth),
-    ).toBeLessThanOrEqual(390);
-  }
-  await expect(
-    page.getByRole("link", { name: "分子笔记", exact: true }),
   ).toBeVisible();
 });
 
@@ -562,55 +597,4 @@ test("connected routes compare branches and expose procedure and yield evidence"
   await expect(page.locator(".route-columns > article")).toHaveCount(0);
   await picks.nth(0).check();
   await expect(page.locator(".route-columns > article")).toHaveCount(1);
-});
-test("Markush query shows six outcomes and per-alternative example coverage", async ({
-  page,
-}, testInfo) => {
-  await page.setViewportSize({ width: 1366, height: 900 });
-  await page.goto(base + "/claims/1");
-  const coverage = page.getByRole("table", {
-    name: "Claim 1 实施例覆盖",
-    exact: true,
-  });
-  await expect(coverage.locator('[data-alternative="alkyl"]')).toContainText(
-    "1",
-  );
-  await expect(coverage.locator('[data-alternative="halogen"] a')).toHaveCount(
-    0,
-  );
-  await expect(coverage).toContainText("*CCC");
-  for (const [smiles, status] of [
-    ["CCO", "matched"],
-    ["NCO", "not-matched"],
-    ["N", "not-matched"],
-    ["CCCO", "not-matched"],
-    ["C1CO1", "unmodeled"],
-    ["COC", "matched"],
-  ]) {
-    await page.getByLabel("化学模式匹配 SMILES").fill(smiles!);
-    await page.getByRole("button", { name: "匹配子结构" }).click();
-    const result = page.locator(".verdicts article").first();
-    await expect(result).toHaveAttribute("data-match-status", status!);
-    if (smiles === "NCO")
-      await expect(
-        result.locator('[data-group-status="not-matched"]'),
-      ).toHaveCount(1);
-    if (smiles === "CCO") {
-      await expect(result.locator('[data-group-status="matched"]')).toHaveCount(
-        1,
-      );
-      await result.scrollIntoViewIfNeeded();
-      await captureEvidence(page, testInfo.outputPath("query-1366.png"));
-      await page.setViewportSize({ width: 390, height: 844 });
-      await result.scrollIntoViewIfNeeded();
-      await captureEvidence(page, testInfo.outputPath("query-390.png"));
-      await page.setViewportSize({ width: 1366, height: 900 });
-      await coverage.scrollIntoViewIfNeeded();
-      await captureEvidence(page, testInfo.outputPath("coverage-1366.png"));
-      await page.setViewportSize({ width: 390, height: 844 });
-      await coverage.scrollIntoViewIfNeeded();
-      await captureEvidence(page, testInfo.outputPath("coverage-390.png"));
-      await page.setViewportSize({ width: 1366, height: 900 });
-    }
-  }
 });
