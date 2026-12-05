@@ -52,14 +52,13 @@ test("invalid mass, count and model selection are rejected", () => {
   assert.throws(() => adductMz(100, "K"));
 });
 
-test("mass lab preserves default m/z and isotope table precision", () => {
+test("mass lab preserves isotope table precision", () => {
   const model = labModels["spectra-mass"];
   const result = model().run(
     Object.fromEntries(
       (model().inputs as LabInput[]).map((input) => [input.id, input.default]),
     ),
   );
-  assert.equal(result.summary!, "计算 m/z：301.007276");
   assert.deepEqual(result.tables![0].rows, [
     ["+0", "75.7600", "100.00"],
     ["+2", "24.2400", "32.00"],

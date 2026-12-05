@@ -151,43 +151,44 @@ test("structural commands skip image bytes while full library reads check them",
   await assert.rejects(readChemicalLibrary(root), { code: "ENOENT" });
 });
 
-test("recompiling a graph retains its identities and prepared views", async () => {
+test("recompiling a graph retains its identities and prepared views", async (t) => {
   const style = await loadFigureStyle();
-  for (const name of ["convergent", "products", "mechanism"]) {
-    const root = await mkdtemp(join(tmpdir(), "figure-scheme-"));
-    const source = join(root, "figure.yaml");
-    const text = await fixture(name);
-    await writeFile(source, text);
-    const first = await saveFigureSource(source, root);
-    const figure = figureEntry(first.entries[first.reference.ref]);
-    assert.ok(first.changes.length);
-    const compiled = await compileFigure(
-      parse(text),
-      first.entries,
-      figure.sourceKey,
+  const root = await mkdtemp(join(tmpdir(), "figure-scheme-"));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const source = join(root, "figure.yaml");
+  const text = await fixture("products");
+  await writeFile(source, text);
+  const first = await saveFigureSource(source, root);
+  const figure = figureEntry(first.entries[first.reference.ref]);
+  assert.ok(first.changes.length);
+  const compiled = await compileFigure(
+    parse(text),
+    first.entries,
+    figure.sourceKey,
+  );
+  assert.deepEqual(compiled.reference, first.reference);
+  assert.deepEqual(compiled.entries, first.entries);
+  const savedEntries = (await readChemicalLibrary(root)).entries;
+  for (const ref of [
+    first.reference,
+    ...Object.keys(figure.views).map((frame) => ({
+      ...first.reference,
+      frame,
+    })),
+  ])
+    assert.deepEqual(
+      await prepareLibraryFigure(compiled.entries, ref, style),
+      await prepareLibraryFigure(savedEntries, ref, style),
     );
-    assert.deepEqual(compiled.reference, first.reference);
-    assert.deepEqual(compiled.entries, first.entries);
-    for (const ref of [
-      first.reference,
-      ...Object.keys(figure.views).map((frame) => ({
-        ...first.reference,
-        frame,
-      })),
-    ])
-      assert.deepEqual(
-        await prepareLibraryFigure(compiled.entries, ref, style),
-        await prepareLibraryFigure(first.entries, ref, style),
-      );
-    const saved = join(root, first.sourceFile);
-    const next = await saveFigureSource(saved, root);
-    assert.deepEqual(next.changes, []);
-    assert.equal(await readFile(saved, "utf8"), text);
-  }
+  const saved = join(root, first.sourceFile);
+  const next = await saveFigureSource(saved, root);
+  assert.deepEqual(next.changes, []);
+  assert.equal(await readFile(saved, "utf8"), text);
 });
 
-test("whole-library recompilation refreshes saved geometry and continues after a broken source", async () => {
+test("whole-library recompilation refreshes saved geometry and continues after a broken source", async (t) => {
   const root = await mkdtemp(join(tmpdir(), "figure-recompile-"));
+  t.after(() => rm(root, { recursive: true, force: true }));
   const files = [];
   for (const name of ["linear", "mechanism", "comparison"]) {
     const source = join(root, name + ".yaml");
@@ -235,7 +236,10 @@ test("whole-library recompilation refreshes saved geometry and continues after a
   assert.deepEqual(refreshed.entries[broken.id], staleBroken);
 
   await writeFile(broken.source, broken.text);
-  await recompile(root, broken.source);
+  assert.equal(
+    (await saveFigureSource(broken.source, root)).reference.ref,
+    broken.id,
+  );
   const unchanged = await recompile(root);
   assert.match(
     unchanged.stdout,
@@ -243,8 +247,9 @@ test("whole-library recompilation refreshes saved geometry and continues after a
   );
 });
 
-test("selected compilation updates the containing figure when an arrow is removed", async () => {
+test("selected compilation updates the containing figure when an arrow is removed", async (t) => {
   const root = await mkdtemp(join(tmpdir(), "figure-recompile-selected-"));
+  t.after(() => rm(root, { recursive: true, force: true }));
   const source = join(root, "route.yaml");
   const input = parse(await fixture("linear"));
   await writeFile(source, stringify(input));

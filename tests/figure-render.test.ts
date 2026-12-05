@@ -1,6 +1,13 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtemp, mkdir, writeFile, readdir, rm } from "node:fs/promises";
+import {
+  mkdtemp,
+  mkdir,
+  writeFile,
+  readdir,
+  readFile,
+  rm,
+} from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { promisify } from "node:util";
@@ -73,4 +80,40 @@ test("render requires an explicit entry, reference list or all-library selection
     ]);
     assert.deepEqual((await readdir(output)).sort(), [...expected]);
   }
+});
+
+test("render prepares an indexed input variant from a draft", async (t) => {
+  const root = await mkdtemp(join(tmpdir(), "figure-render-"));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const c = prepareCompound(await moleculeToolkit(), {
+    id: "cmp_example",
+    title: "Stored structure",
+    smiles: "CCO",
+    sources: [{ source: "handbook", locator: "Example" }],
+  });
+  const request = join(root, "variant.json"),
+    output = join(root, "prepared");
+  await writeFile(
+    request,
+    JSON.stringify({
+      compound: c,
+      variant: "input",
+      inputSmiles: "OCC",
+      abbreviations: [],
+    }),
+  );
+  await run(process.execPath, [
+    new URL("../scripts/figure-render.ts", import.meta.url).pathname,
+    "--library",
+    root,
+    "--prepare",
+    request,
+    "--out",
+    output,
+  ]);
+  const prepared = JSON.parse(
+    await readFile(join(output, `${c.id}.json`), "utf8"),
+  );
+  assert.equal(prepared.id, c.id);
+  assert.equal(prepared.variants.input.inputSmiles, "OCC");
 });

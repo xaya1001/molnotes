@@ -6,8 +6,11 @@ import { tmpdir } from "node:os";
 import { promisify } from "node:util";
 import { execFile } from "node:child_process";
 import { compileFigure } from "../scripts/figure-scene.ts";
-import { drawFigure } from "../scripts/figure-draw.ts";
-import { unescapedLocants } from "../scripts/figure-text-diagnostics.ts";
+import { compileFigureFile, drawFigure } from "../scripts/figure-draw.ts";
+import {
+  figureLocantDiagnostics,
+  unescapedLocants,
+} from "../scripts/figure-text-diagnostics.ts";
 import {
   diagnosticMarksLayer,
   withDiagnosticMarks,
@@ -24,39 +27,27 @@ const run = promisify(execFile);
 test("draw accepts standalone SMILES and the gallery structure fields", async (t) => {
   const root = await mkdtemp(join(tmpdir(), "figure-draw-"));
   t.after(() => rm(root, { recursive: true, force: true }));
-  const source = join(root, "single.yaml"),
-    out = join(root, "single.svg");
-  for (const yaml of [
-    "CCO\n",
-    "smiles: CCO\nrot: 30\nabbreviate: false\nlabel: Sample\n",
-    "template: chair\nsubs: {1a: CH3}\nrot: 30\n",
-  ]) {
+  const source = join(root, "single.yaml");
+  for (const [yaml, attribute] of [
+    ["CCO\n", /data-compound=/],
+    [
+      "smiles: CCO\nrot: 30\nabbreviate: false\nlabel: Sample\n",
+      /data-compound=/,
+    ],
+    [
+      "template: chair\nsubs: {1a: CH3}\nrot: 30\n",
+      /data-conformation="chair"/,
+    ],
+  ] as const) {
     await writeFile(source, yaml);
-    await run(
-      process.execPath,
-      [
-        new URL("../scripts/figure-draw.ts", import.meta.url).pathname,
-        source,
-        "--out",
-        out,
-      ],
-      {
-        env: {
-          ...process.env,
-          MOLNOTES_CONTENT_DIR: join(root, "missing-library"),
-        },
-      },
-    );
-    const svg = await readFile(out, "utf8");
-    assert.match(svg, /<svg/);
-    assert.match(
-      svg,
-      yaml.startsWith("template")
-        ? /data-conformation="chair"/
-        : /data-compound=/,
-    );
+    const compiled = await compileFigureFile(source);
+    const { value } = await drawFigure(
+      compiled.entries,
+      compiled.reference,
+    ).next();
+    assert.ok(value);
+    assert.match(value.svg, attribute);
   }
-  assert.deepEqual((await readdir(root)).sort(), ["single.svg", "single.yaml"]);
 });
 
 test("draw works without a content library, emits every frame and retains diagnostics", async (t) => {
@@ -93,19 +84,6 @@ test("draw works without a content library, emits every frame and retains diagno
     "drawing-2.svg",
     "figure.yaml",
   ]);
-  await assert.rejects(
-    run(
-      process.execPath,
-      [new URL("../scripts/figure-lint.ts", import.meta.url).pathname, source],
-      options,
-    ),
-    (error: Error & { code: number; stdout: string }) => {
-      assert.equal(error.code, 1);
-      assert.match(error.stdout, /\[first\].*LABEL_OVERLAP/);
-      assert.match(error.stdout, /Figure lint: [1-9]\d* issues/);
-      return true;
-    },
-  );
   await writeFile(source, "kind: scheme\ncompounds: {a: '[invalid'}\n");
   await assert.rejects(
     run(
@@ -190,23 +168,9 @@ test("reaction drawing and its named view retain state labels and validate ancho
   );
 });
 
-test("draw and lint report the branched route's 334 px card collisions", async () => {
+test("lint reports the branched route's 334 px card collisions", async () => {
   const source = new URL("./fixtures/figures/branched.yaml", import.meta.url)
     .pathname;
-  const { compileFigureFile } = await import("../scripts/figure-draw.ts");
-  const compiled = await compileFigureFile(source);
-  const { value } = await drawFigure(
-    compiled.entries,
-    compiled.reference,
-  ).next();
-  assert.ok(value);
-  assert.deepEqual(
-    value.diagnostics.map(({ code, cardWidths }) => [code, cardWidths]),
-    [
-      ["LABEL_OVERLAP", [334]],
-      ["ARROW_HEAD_ARROW_OVERLAP", [334]],
-    ],
-  );
   await assert.rejects(
     run(process.execPath, [
       new URL("../scripts/figure-lint.ts", import.meta.url).pathname,
@@ -216,12 +180,13 @@ test("draw and lint report the branched route's 334 px card collisions", async (
       assert.equal(error.code, 1);
       assert.match(error.stdout, /\[cards 334px\].*LABEL_OVERLAP/);
       assert.match(error.stdout, /\[cards 334px\].*ARROW_HEAD_ARROW_OVERLAP/);
+      assert.match(error.stdout, /Figure lint: [1-9]\d* issues/);
       return true;
     },
   );
 });
 
-test("figure:lint flags unescaped locants and ignores chemical formulas and escaped locants", async (t) => {
+test("figure lint flags unescaped locants and ignores chemical formulas and escaped locants", async () => {
   assert.deepEqual(unescapedLocants("Attack at C2/C4 and N1"), [
     "C2",
     "C4",
@@ -241,61 +206,26 @@ test("figure:lint flags unescaped locants and ignores chemical formulas and esca
     [],
   );
 
-  const root = await mkdtemp(join(tmpdir(), "figure-locant-"));
-  t.after(() => rm(root, { recursive: true, force: true }));
-  const source = join(root, "route.yaml");
-  const options = {
-    cwd: root,
-    env: {
-      ...process.env,
-      MOLNOTES_CONTENT_DIR: join(root, "missing-library"),
-    },
+  const lint = async (above: string) => {
+    const compiled = await compileFigure({
+      kind: "scheme",
+      title: "Sample",
+      states: {
+        a: { compounds: { structure: "CCO" } },
+        b: { compounds: { structure: "CC=O" } },
+      },
+      arrows: {
+        s1: { from: "a", to: "b", kind: "forward", role: "reaction", above },
+      },
+    });
+    return figureLocantDiagnostics(compiled.entries);
   };
-  await writeFile(
-    source,
-    [
-      "kind: scheme",
-      "title: Sample",
-      "states:",
-      "  a: {compounds: {structure: CCO}}",
-      "  b: {compounds: {structure: CC=O}}",
-      "arrows:",
-      '  s1: { from: a, to: b, kind: forward, role: reaction, above: "C2/C4 activation" }',
-      "",
-    ].join("\n"),
-  );
-  await assert.rejects(
-    run(
-      process.execPath,
-      [new URL("../scripts/figure-lint.ts", import.meta.url).pathname, source],
-      options,
-    ),
-    (error: Error & { code: number; stdout: string }) => {
-      assert.equal(error.code, 1);
-      assert.match(error.stdout, /UNESCAPED_LOCANT/);
-      assert.match(error.stdout, /C\\2/);
-      return true;
-    },
-  );
-  await writeFile(
-    source,
-    [
-      "kind: scheme",
-      "title: Sample",
-      "states:",
-      "  a: {compounds: {structure: CCO}}",
-      "  b: {compounds: {structure: CC=O}}",
-      "arrows:",
-      '  s1: { from: a, to: b, kind: forward, role: reaction, above: "C\\\\2/C\\\\4, CH3, C6H5, O2 (air)" }',
-      "",
-    ].join("\n"),
-  );
-  const clean = await run(
-    process.execPath,
-    [new URL("../scripts/figure-lint.ts", import.meta.url).pathname, source],
-    options,
-  );
-  assert.match(clean.stdout, /Figure lint: 0 issues/);
+  const issues = await lint("C2/C4 activation");
+  assert.ok(issues.length);
+  assert.ok(issues.every(({ code }) => code === "UNESCAPED_LOCANT"));
+  assert.deepEqual(issues[0].elements, ["C2", "C4"]);
+  assert.match(issues[0].message, /C\\2/);
+  assert.deepEqual(await lint("C\\2/C\\4, CH3, C6H5, O2 (air)"), []);
 });
 
 test("diagnosticMarksLayer draws covering boxes for element diagnostics and circles for point diagnostics", () => {

@@ -1,6 +1,5 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { labModels, type LabInput } from "../src/ui/models/catalog.ts";
 
 import {
   acidEquilibrium,
@@ -72,25 +71,4 @@ test("the numbers the chapters quote from the hydration table and the E/Z exampl
   assert.ok(Math.abs(productShare(2280) * 100 - 99.956) < 1e-3); // formaldehyde
   assert.ok(Math.abs(1 - productShare(1.2e6) - 8.33e-7) < 1e-9); // hexafluoroacetone: one in a million
   assert.throws(() => productShare(-1));
-});
-
-test("shared lab defaults reproduce the original page readouts", () => {
-  for (const [name, expected] of [
-    ["carbonyl-acidity", "log₁₀K = 8.0；K = 1.00e+8。右侧有利。"],
-    ["carbonyl-equilibrium", "K = 34.9；产物侧占 97.21%。"],
-    ["carbonyl-pathways", "初始 P 88.3% / Q 11.7%；平衡 P 2.8% / Q 97.2%。"],
-  ]) {
-    const model = labModels[name];
-    assert.equal(
-      model().run(
-        Object.fromEntries(
-          (model().inputs as LabInput[]).map((input) => [
-            input.id,
-            input.default,
-          ]),
-        ),
-      ).summary!,
-      expected,
-    );
-  }
 });

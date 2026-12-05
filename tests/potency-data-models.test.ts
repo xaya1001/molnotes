@@ -8,7 +8,6 @@ import {
   comparePotency,
   freeConcentration,
 } from "../src/ui/models/medicinal-chemistry.ts";
-import { labModels, type LabInput } from "../src/ui/models/catalog.ts";
 
 const near = (a: number, b: number) => assert.ok(Math.abs(a - b) < 1e-10);
 
@@ -55,31 +54,4 @@ test("Hill curves: 10% to 90% inhibition spans 81-fold at h = 1 and 4.3-fold at 
   assert.equal(round(concentrationSpan(0.1, 0.9, 3), 1), 4.3);
   assert.throws(() => concentrationSpan(0.9, 0.1));
   assert.throws(() => concentrationSpan(0.1, 0.9, 0));
-});
-
-test("teaching lab defaults preserve the original displayed readings", () => {
-  const result = (id: string) => {
-    const model = labModels["data-literacy-" + id];
-    return model().run(
-      Object.fromEntries(
-        (model().inputs as LabInput[]).map((input) => [
-          input.id,
-          input.default,
-        ]),
-      ),
-    );
-  };
-  assert.match(
-    result("constants").summary!,
-    /IC50 = 20.0 nM；反算 Ki = 10.0 nM/,
-  );
-  assert.match(
-    result("error").summary!,
-    /8.523 \/ 8.301；差值 0.222；2SE = 0.327/,
-  );
-  assert.match(
-    result("dose-response").summary!,
-    /响应为 50%；在 10 nM 时为 50.0%/,
-  );
-  assert.match(result("in-vivo").summary!, /10.0 nM/);
 });

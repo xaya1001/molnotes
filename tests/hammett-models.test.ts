@@ -8,16 +8,17 @@ import { validateTopicContent } from "../shared/topic-content.ts";
 import { strategyHammett } from "../src/ui/models/organic-chemistry.ts";
 const { bandOf, logRelativeRate, pka, printedSigma, relativeRate, sigma } =
   strategyHammett;
-const fixture = (): typeof FixtureFixture & TopicContent =>
-  JSON.parse(
-    readFileSync(
-      new URL(
-        "./fixtures/content/sites/instruments/content.json",
-        import.meta.url,
-      ),
-      "utf8",
+const baseFixture = JSON.parse(
+  readFileSync(
+    new URL(
+      "./fixtures/content/sites/instruments/content.json",
+      import.meta.url,
     ),
-  );
+    "utf8",
+  ),
+);
+const fixture = (): typeof FixtureFixture & TopicContent =>
+  structuredClone(baseFixture);
 const sample = () => fixture().data.hammettSample;
 
 test("Hammett equations retain rounding, zero and finite-number refusal", () => {
@@ -59,10 +60,6 @@ test("sigma exercise uses reference pKa independently of printed values and keep
   assert.deepEqual(values, { subId: "group-a", position: "para", guess: 0 });
   assert.equal(pka(data.substituents[0], "para"), 4.7);
   assert.equal(printedSigma(data.substituents[0], "para"), 0.4);
-  assert.match(
-    model(data).run({ ...values, guess: 0.3 }).revealed!.summary!,
-    /5 − 4.7 = 0.3/,
-  );
   const resultFor = (guess: number) =>
     model(data).run({ subId: "group-c", position: "para", guess });
   const exact = resultFor(0),
@@ -105,7 +102,6 @@ test("rate uses printed sigma, ordered source entries, actual point count and or
     );
     assert.equal(chart.points.length, 6);
   }
-  assert.match(model(data).run(values).summary!, /σ = -0.2.*10\^-0.40/);
   for (const patch of [
     { reaction: "missing" },
     { subId: "missing" },

@@ -18,6 +18,7 @@ import { geometrySvg } from "../src/ui/library/geometry-tree.ts";
 import { figureGeometryDiagnostics } from "../src/ui/library/geometry-diagnostics.ts";
 import { walkGeometry } from "../src/ui/library/geometry-walk.ts";
 import {
+  inverseMatrix,
   transformBox,
   transformPoint,
   unionBoxes,
@@ -25,6 +26,14 @@ import {
 import type { FigureBox } from "../shared/chemical-library/geometry.ts";
 const toolkit = await moleculeToolkit(),
   fonts = await loadFigureFonts();
+const branched = await compileFigure(
+  parse(
+    await readFile(
+      new URL("./fixtures/figures/branched.yaml", import.meta.url),
+      "utf8",
+    ),
+  ),
+);
 
 test("a single frame keeps the next arrowhead clear of a reagent label", async () => {
   const compiled = await compileFigure({
@@ -1806,14 +1815,17 @@ test("scene preparation handles reaction, route and mechanism fixtures without a
     "comparison",
     "mechanism",
   ]) {
-    const compiled = await compileFigure(
-      parse(
-        await readFile(
-          new URL(`./fixtures/figures/${name}.yaml`, import.meta.url),
-          "utf8",
-        ),
-      ),
-    );
+    const compiled =
+      name === "branched"
+        ? structuredClone(branched)
+        : await compileFigure(
+            parse(
+              await readFile(
+                new URL(`./fixtures/figures/${name}.yaml`, import.meta.url),
+                "utf8",
+              ),
+            ),
+          );
     const entry = compiled.entries[compiled.reference.ref];
     const references =
       entry.kind === "figure" &&
@@ -1848,14 +1860,7 @@ test("scene preparation handles reaction, route and mechanism fixtures without a
 });
 
 test("worker preparation diagnoses every branched route layout", async () => {
-  const compiled = await compileFigure(
-    parse(
-      await readFile(
-        new URL("./fixtures/figures/branched.yaml", import.meta.url),
-        "utf8",
-      ),
-    ),
-  );
+  const compiled = structuredClone(branched);
   const css = Object.entries(style.values)
     .map(([key, value]) => `${key}:${value};`)
     .join("\n");
@@ -2033,8 +2038,7 @@ test("wrapping measures SVG text without a trailing space", async () => {
     fonts,
     style,
   });
-  const { walkGeometry } = await import("../src/ui/library/geometry-walk.ts"),
-    lines: string[] = [];
+  const lines: string[] = [];
   walkGeometry(geometry.root, (node) => {
     if (
       node.kind === "text" &&
@@ -2093,11 +2097,6 @@ test("SVG subscript line boxes follow the central baseline", async () => {
 });
 
 test("Node diagnostics detect duplicated charges, detached bonds and route connections crossing labels", async () => {
-  const { prepareCompound } =
-    await import("../shared/chemical-library/chemistry.ts");
-  const { walkGeometry } = await import("../src/ui/library/geometry-walk.ts");
-  const { transformBox, inverseMatrix, transformPoint } =
-    await import("../src/ui/library/geometry-math.ts");
   for (const [smiles, code] of [
     ["[Na+]", "DUPLICATE_CHARGE"],
     ["CCC", "BOND_ENDPOINT_DETACHED"],
@@ -2501,8 +2500,6 @@ test("authored bond density reaches the website renderer", async () => {
 });
 
 test("charged hydrogen-bearing atoms keep bond endpoints attached and charges clear of labels", async () => {
-  const { prepareCompound } =
-    await import("../shared/chemical-library/chemistry.ts");
   for (const [smiles, staleAngle] of [
     ["CC([O-])[NH2+]C", { a4: 90 }],
     ["CC=[NH+]C", { a3: 90 }],

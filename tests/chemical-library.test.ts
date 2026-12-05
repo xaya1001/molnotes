@@ -428,8 +428,8 @@ test("filled heads meet the visible shaft at their notch and distinguish one ele
   }
 });
 
-test("content reads compiled YAML figures with shared compound identity", async () => {
-  const { mkdtemp, mkdir, writeFile } = await import("node:fs/promises");
+test("content reads compiled YAML figures with shared compound identity", async (t) => {
+  const { mkdtemp, mkdir, rm, writeFile } = await import("node:fs/promises");
   const { join } = await import("node:path");
   const { tmpdir } = await import("node:os");
   const { stringify } = await import("yaml");
@@ -439,6 +439,7 @@ test("content reads compiled YAML figures with shared compound identity", async 
   const root = await mkdtemp(
     join(process.env.TMPDIR ?? tmpdir(), "chemical-library-"),
   );
+  t.after(() => rm(root, { recursive: true, force: true }));
   const compiled = await compileFigure({
     kind: "scheme",
     states: {

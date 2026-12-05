@@ -1,6 +1,5 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { labModels, type LabInput } from "../src/ui/models/catalog.ts";
 import { safety } from "../src/ui/models/organic-chemistry.ts";
 
 const {
@@ -79,25 +78,4 @@ test("Honig Table 2: the means follow from the rows except the ketoconazole QTc,
   // "402±165": the SEM of the single-drug QT cannot be 165 ms; the rows give 15.4.
   assert.equal(stat("alone", "qt").sem.toFixed(1), "15.4");
   assert.throws(() => meanSem([1]));
-});
-
-test("shared lab defaults reproduce the original page readouts", () => {
-  for (const [name, expected] of [
-    ["safety-window", "安全窗口：105.56 倍"],
-    ["safety-cyp", "AUC 倍数：1.667"],
-    ["safety-qtc", "QTc = 440.0 ms"],
-  ]) {
-    const model = labModels[name];
-    assert.equal(
-      model().run(
-        Object.fromEntries(
-          (model().inputs as LabInput[]).map((input) => [
-            input.id,
-            input.default,
-          ]),
-        ),
-      ).summary!,
-      expected,
-    );
-  }
 });

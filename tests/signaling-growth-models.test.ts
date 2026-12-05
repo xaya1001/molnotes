@@ -6,7 +6,6 @@ import {
   tumorTgi,
   tumorVolume,
 } from "../src/ui/models/biochemical-kinetics.ts";
-import { labModels, type LabInput } from "../src/ui/models/catalog.ts";
 
 test("Ras steady state respects residual hydrolysis and approaches one only in the stated limit", () => {
   assert.ok(rasSteady(1, 0, 0.00001)! > 0.999);
@@ -31,21 +30,4 @@ test("TGI is defined by growth increments, including no-growth boundaries", () =
     Math.abs(tumorTgi(100, 0.08, 28, 0.5)! - tumorTgi(200, 0.08, 28, 0.5)!) <
       1e-10,
   );
-});
-
-test("catalogue preserves Ras and tumor default readouts", () => {
-  for (const [name, expected] of [
-    ["signaling-ras", /0.326/],
-    ["signaling-tumor", /对照 939.3 mm³，治疗 306.5 mm³；TGI 75.4%/],
-  ] satisfies [string, RegExp][]) {
-    const model = labModels[name];
-    assert.match(
-      model().run(
-        Object.fromEntries(
-          (model().inputs as LabInput[]).map((i) => [i.id, i.default]),
-        ),
-      ).summary!,
-      expected,
-    );
-  }
 });

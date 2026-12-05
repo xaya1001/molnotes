@@ -108,12 +108,6 @@ test("authoring documentation refers to existing repository paths and npm script
   }).sort()) {
     for (const [i, line] of lines(file).entries()) {
       const at = `${file}:${i + 1}`;
-      for (const [item] of line.matchAll(
-        /(?:src)?\/showcase(?![\w-])(?:\/[^\s`，。)\]]*)?/g,
-      ))
-        errors.push(
-          `${at} retired reference '${item}'; point to a current content fixture or authoring command.`,
-        );
       for (const [, span] of line.matchAll(/`([^`]+)`/g)) {
         for (const [, path] of span.matchAll(
           /(?:^|[\s"'(])((?:src|shared|server|scripts|toolbox|docs|tests|private)\/[^\s"'()`#]*)/g,

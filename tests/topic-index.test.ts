@@ -1,4 +1,3 @@
-import type { TestContext } from "node:test";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { buildTopicIndex } from "../shared/topic-index.ts";
@@ -58,10 +57,7 @@ function topic(overrides = {}) {
   };
 }
 
-function checkout(
-  _t: TestContext,
-  sites: Record<string, { order: number; content: unknown }>,
-) {
+function checkout(sites: Record<string, { order: number; content: unknown }>) {
   return Object.entries(sites).map(([slug, site]) => ({
     slug,
     title: `专题 ${slug}`,
@@ -69,8 +65,8 @@ function checkout(
   }));
 }
 
-test("chapter paths follow the default rule or the topic's chapterRoute", (t) => {
-  const root = checkout(t, {
+test("chapter paths follow the default rule or the topic's chapterRoute", () => {
+  const root = checkout({
     plain: { order: 1, content: topic() },
     numbered: {
       order: 2,
@@ -92,8 +88,8 @@ test("chapter paths follow the default rule or the topic's chapterRoute", (t) =>
   assert.deepEqual(chapters[0].answerKey, { q1: 1, q2: 2 });
 });
 
-test("chapter text joins the lead with the blocks' prose, never quiz text", (t) => {
-  const root = checkout(t, {
+test("chapter text joins the lead with the blocks' prose, never quiz text", () => {
+  const root = checkout({
     plain: { order: 1, content: topic() },
   });
   const { search } = buildTopicIndex(root);
@@ -108,8 +104,8 @@ test("chapter text joins the lead with the blocks' prose, never quiz text", (t) 
   assert.ok(!JSON.stringify(search).includes("题面"));
 });
 
-test("review questions carry the explanation or the correct option's", (t) => {
-  const root = checkout(t, {
+test("review questions carry the explanation or the correct option's", () => {
+  const root = checkout({
     plain: { order: 1, content: topic() },
   });
   const { quiz } = buildTopicIndex(root);

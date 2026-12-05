@@ -5,16 +5,17 @@ import test from "node:test";
 import { readFileSync } from "node:fs";
 import { labModels, modelInputs } from "../src/ui/models/catalog.ts";
 import { validateTopicContent } from "../shared/topic-content.ts";
-const fixture = (): typeof FixtureFixture & TopicContent =>
-  JSON.parse(
-    readFileSync(
-      new URL(
-        "./fixtures/content/sites/instruments/content.json",
-        import.meta.url,
-      ),
-      "utf8",
+const baseFixture = JSON.parse(
+  readFileSync(
+    new URL(
+      "./fixtures/content/sites/instruments/content.json",
+      import.meta.url,
     ),
-  );
+    "utf8",
+  ),
+);
+const fixture = (): typeof FixtureFixture & TopicContent =>
+  structuredClone(baseFixture);
 const defaults = (
   model: import("../src/ui/models/catalog.ts").LabEntry,
   data?: unknown,
@@ -47,42 +48,39 @@ test("content datasets determine options, default selections, labels and numeric
       { label: preset.name, value: `${preset.label} [${preset.source}]` },
     ]);
   }
-  for (const id of ["assay-panel-ratio"]) {
-    const m = labModels[id];
-    assert.equal(defaults(m, panel).endpoint, "signal");
+  const m = labModels["assay-panel-ratio"];
+  assert.equal(defaults(m, panel).endpoint, "signal");
+  assert.deepEqual(
+    (
+      modelInputs(m, panel)[0] as Extract<
+        import("../src/ui/models/catalog.ts").LabInput,
+        { kind: "select" }
+      >
+    ).options,
+    panel.endpoints.map(({ value, label }) => ({ value, label })),
+  );
+  for (const endpoint of panel.endpoints) {
+    const table = m(panel).run({ endpoint: endpoint.value }).tables![0];
+    assert.equal(table.caption, panel.caption);
+    assert.deepEqual(table.columns, endpoint.columns);
     assert.deepEqual(
-      (
-        modelInputs(m, panel)[0] as Extract<
-          import("../src/ui/models/catalog.ts").LabInput,
-          { kind: "select" }
-        >
-      ).options,
-      panel.endpoints.map(({ value, label }) => ({ value, label })),
+      table.rows,
+      panel.rows.map((r) => [
+        r.name,
+        ...r[endpoint.value as "signal" | "growth"].map(String),
+        (
+          r[endpoint.value as "signal" | "growth"][1] /
+          r[endpoint.value as "signal" | "growth"][0]
+        ).toPrecision(3),
+      ]),
     );
-    for (const endpoint of panel.endpoints) {
-      const table = m(panel).run({ endpoint: endpoint.value }).tables![0];
-      assert.equal(table.caption, panel.caption);
-      assert.deepEqual(table.columns, endpoint.columns);
-      assert.deepEqual(
-        table.rows,
-        panel.rows.map((r) => [
-          r.name,
-          ...r[endpoint.value as "signal" | "growth"].map(String),
-          (
-            r[endpoint.value as "signal" | "growth"][1] /
-            r[endpoint.value as "signal" | "growth"][0]
-          ).toPrecision(3),
-        ]),
-      );
-    }
-    panel.ratio = { numerator: 2, denominator: 1 };
-    modelInputs(m, panel);
-    assert.equal(
-      m(panel).run({ endpoint: "growth" }).tables![0].rows[0].at(-1),
-      "0.600",
-    );
-    panel.ratio = { numerator: 1, denominator: 0 };
   }
+  panel.ratio = { numerator: 2, denominator: 1 };
+  modelInputs(m, panel);
+  assert.equal(
+    m(panel).run({ endpoint: "growth" }).tables![0].rows[0].at(-1),
+    "0.600",
+  );
 });
 
 function labBlock(content: TopicContent, model: string) {

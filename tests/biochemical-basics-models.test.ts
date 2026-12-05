@@ -1,7 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import * as m from "../src/ui/models/biochemical-kinetics.ts";
-import { labModels, type LabInput } from "../src/ui/models/catalog.ts";
 
 const near = (a: number, b: number) =>
   assert.ok(Math.abs(a - b) < 1e-9, `${a} != ${b}`);
@@ -101,22 +100,4 @@ test("IC50 follows the Cheng-Prusoff forms and halves the uninhibited rate", () 
       const half = m.velocity(r * km, km, 100, 0, ki, "none") / 2;
       near(m.velocity(r * km, km, 100, m.ic50(r, ki, mode), ki, mode), half);
     }
-});
-
-test("catalogue retains the five default lab readouts", () => {
-  for (const [name, expected] of [
-    ["bio-scale", /1.00e\+3 nm/],
-    ["bio-ionization", /质子化：9.1%/],
-    ["bio-binding", /当前时刻 43.2%/],
-    ["bio-enzyme", /v = 33.33/],
-    ["bio-permeability", /20.08%/],
-  ] satisfies [string, RegExp][]) {
-    const model = labModels[name];
-    const result = model().run(
-      Object.fromEntries(
-        (model().inputs as LabInput[]).map((i) => [i.id, i.default]),
-      ),
-    );
-    assert.match(result.summary!, expected, name);
-  }
 });

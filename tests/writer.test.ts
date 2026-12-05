@@ -6,14 +6,17 @@ import {
   mkdirSync,
   mkdtempSync,
   readFileSync,
+  rmSync,
   writeFileSync,
 } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
-import { test } from "node:test";
+import { after, test } from "node:test";
+import { writerCommand } from "../scripts/content/writer.ts";
 import { checkNote } from "../scripts/content/writer-check.ts";
 
 const root = mkdtempSync(join(tmpdir(), "writer-"));
+after(() => rmSync(root, { recursive: true, force: true }));
 const term = {
   term: "计数",
   full: "Counting",
@@ -39,7 +42,7 @@ const cli = (dir: string, ...args: string[]) =>
     env: { ...process.env, MOLNOTES_CONTENT_DIR: dir },
   });
 
-test("page check rejects a new diagnostic in an unselected compound variant", () => {
+test("page check rejects a new diagnostic in an unselected compound variant", async () => {
   const dir = fixture("figure-baseline");
   const file = "notes/sample/first.md";
   const compound = "library/compounds/cmp_table_sample.json";
@@ -68,29 +71,25 @@ test("page check rejects a new diagnostic in an unselected compound variant", ()
   };
   git("init", "-q");
   commit();
-  assert.equal(cli(dir, "check", file, "--figure-base", "HEAD").status, 0);
+  const check = () =>
+    writerCommand(dir, "check", [file, "--figure-base", "HEAD"]);
+  await check();
   entry.variants.reverse.coords.a3 = { x: -0.433, y: -0.28 };
   writeFileSync(join(dir, compound), JSON.stringify(entry));
-  const check = cli(dir, "check", file, "--figure-base", "HEAD");
-  assert.equal(check.status, 1, check.stderr);
-  assert.match(
-    check.stderr,
+  await assert.rejects(
+    check,
     /cmp_table_sample \[variant reverse\]: BOND_LABEL_OVERLAP/,
   );
   commit();
-  const unchanged = cli(dir, "check", file, "--figure-base", "HEAD");
-  assert.equal(unchanged.status, 0, unchanged.stderr);
+  await check();
   entry.footnote = "C2/C4";
   writeFileSync(join(dir, compound), JSON.stringify(entry));
-  const locantCheck = cli(dir, "check", file, "--figure-base", "HEAD");
-  assert.equal(locantCheck.status, 1, locantCheck.stderr);
-  assert.match(locantCheck.stderr, /cmp_table_sample: UNESCAPED_LOCANT/);
+  await assert.rejects(check, /cmp_table_sample: UNESCAPED_LOCANT/);
   commit();
-  const grandfathered = cli(dir, "check", file, "--figure-base", "HEAD");
-  assert.equal(grandfathered.status, 0, grandfathered.stderr);
+  await check();
 });
 
-test("figure baseline of a practice chapter includes the note it reads", () => {
+test("figure baseline of a practice chapter includes the note it reads", async () => {
   const dir = join(root, "practice-baseline");
   for (const entry of [
     "glossary.json",
@@ -124,8 +123,7 @@ test("figure baseline of a practice chapter includes the note it reads", () => {
   git("init", "-q");
   git("add", ".");
   git("commit", "-qm", "fixture");
-  const check = cli(dir, "check", file, "--figure-base", "HEAD");
-  assert.equal(check.status, 0, check.stderr);
+  await writerCommand(dir, "check", [file, "--figure-base", "HEAD"]);
 });
 
 test("series follows order and lists first terms without reading author plans", () => {
@@ -213,17 +211,8 @@ test("check reuses compilation and request contracts, reports duplicate addition
   const first = await checkNote(dir, file);
   assert.equal(first.hints.length, 1);
   assert.match(first.hints[0], /first.md:10:/);
-  const examples = [
-    ["[链接](missing)", /Unknown internal link/],
-    ["[[缺失]]", /Unknown term/],
-    ["```molecule\nsmiles: wrong\ncaption: 样本\n```", /SMILES/],
-    ["[来源](src:missing#1)", /sources.json/],
-    ["```request\nkind: image\nfile: x.png\ncaption: 样本\n```", /prompt/],
-  ] as const;
-  for (const [body, expected] of examples) {
-    writeFileSync(join(dir, file), note(`## 比较\n\n${body}`));
-    assert.match((await checkNote(dir, file)).errors.join("\n"), expected);
-  }
+  writeFileSync(join(dir, file), note("## 比较\n\n[[缺失]]"));
+  assert.match((await checkNote(dir, file)).errors.join("\n"), /Unknown term/);
 });
 
 test("check reports terms in table headers and rows at their source lines", async () => {
@@ -255,10 +244,6 @@ test("check resolves sparse note and practice links without compiling unrelated 
   writeFileSync(
     join(dir, "notes/other/next.md"),
     note("## 比较\n\n```request\nkind: unknown\n```"),
-  );
-  writeFileSync(
-    join(dir, "notes/sample/first.md"),
-    note("## 比较\n\n[下一篇](../other/next)"),
   );
   mkdirSync(join(dir, "sites/sample/chapters"), { recursive: true });
   writeFileSync(

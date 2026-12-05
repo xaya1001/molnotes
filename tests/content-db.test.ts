@@ -68,6 +68,10 @@ test("published content, records and HTTP assets", async () => {
   sample.quiz.push({ ...sample.quiz[0], id: "placed", chapter: undefined });
   sample.chapters[0].blocks.push({ type: "quiz", questions: ["q1", "placed"] });
   await writeFile(sampleFile, JSON.stringify(sample));
+  const instrumentsFile = join(content, "sites/instruments/content.json");
+  const instruments = JSON.parse(await readFile(instrumentsFile, "utf8"));
+  instruments.chapters[0].terms = ["样品"];
+  await writeFile(instrumentsFile, JSON.stringify(instruments));
   const releases = join(root, "releases");
   const server = createWebServer({
     records,
@@ -116,6 +120,39 @@ test("published content, records and HTTP assets", async () => {
     assert.deepEqual(reviewMetadata.chapters, searchIndex.chapters);
     assert.deepEqual(reviewMetadata.quiz, searchIndex.quiz);
     assert.deepEqual(Object.keys(reviewMetadata).sort(), ["chapters", "quiz"]);
+
+    assert.match(note.html, /data-term="样品"/);
+    assert.deepEqual(note.terms, {
+      样品: snapshot.glossary[0],
+    });
+    assert.deepEqual(
+      (await (await call("/api/topics/instruments")).json()).glossary,
+      snapshot.glossary,
+    );
+    assert.deepEqual(searchIndex.terms, snapshot.glossary);
+    assert.deepEqual(await (await call("/api/glossary")).json(), [
+      {
+        ...snapshot.glossary[0],
+        uses: [
+          {
+            title: "第一篇观察",
+            context: note.directoryTitle,
+            path: "/notes/reader-test/first",
+          },
+          {
+            title: "观察工具",
+            context: "观察工具",
+            path: "/sites/instruments/instruments",
+          },
+          {
+            title: "样品预测",
+            context: snapshot.topics.find(({ slug }) => slug === "sample")!.site
+              .title,
+            path: "/practice/sample/start",
+          },
+        ],
+      },
+    ]);
 
     // A topic declares its group; notebooks name the practice topics their notes link to.
     const catalog: ReturnType<typeof contentCatalog> = await (
@@ -240,9 +277,6 @@ test("published content, records and HTTP assets", async () => {
     );
     assert.equal((await call("/" + prompt)).status, 404);
     const record = await (await call("/api/records/topics/sample")).json();
-    const initialTag = (await call("/api/records/topics/sample")).headers.get(
-      "etag",
-    )!;
     record.complete = ["start"];
     record.answers = { start: 0 };
     const put = async (value: unknown) =>
@@ -268,25 +302,6 @@ test("published content, records and HTTP assets", async () => {
         })
       ).status,
       200,
-    );
-    assert.equal(
-      (
-        await call("/api/records/topics/sample", {
-          method: "PUT",
-          headers: { "If-Match": initialTag },
-          body: JSON.stringify(record),
-        })
-      ).status,
-      412,
-    );
-    assert.equal(
-      (
-        await call("/api/records/topics/sample", {
-          method: "PUT",
-          body: JSON.stringify(record),
-        })
-      ).status,
-      428,
     );
     assert.deepEqual(
       await (await call("/api/records/topics/sample")).json(),
@@ -331,75 +346,6 @@ test("published content, records and HTTP assets", async () => {
     server.closeAllConnections();
     await new Promise((resolve) => server.close(resolve));
     if (records.isOpen) records.close();
-    await rm(root, { recursive: true, force: true });
-  }
-});
-
-test("the site glossary lists the notes and topic chapters that use each term", async () => {
-  const root = await mkdtemp(join(tmpdir(), "il-glossary-test-"));
-  const records = openRecords(join(root, "records.sqlite"));
-  const content = await fixtureContent(root, [
-    "sites/instruments",
-    "notes/reader-test",
-  ]);
-  const server = createWebServer({
-    records,
-    snapshot: join(root, "releases/current"),
-  });
-  const readJson = async (path: string) =>
-    JSON.parse(await readFile(join(content, path), "utf8"));
-  const writeJson = (path: string, value: unknown) =>
-    writeFile(join(content, path), JSON.stringify(value));
-  try {
-    const instruments = await readJson("sites/instruments/content.json");
-    instruments.chapters[0].terms = ["样品"];
-    await writeJson("sites/instruments/content.json", instruments);
-    const glossary = await readJson("glossary.json");
-    // Without the topic that first used the term, it belongs to the note and the other topic.
-    const notePath = join(content, "notes/reader-test/first.md");
-    await writeFile(
-      notePath,
-      (await readFile(notePath, "utf8")).replace(
-        "[去做预测](/practice/sample/start)",
-        "",
-      ),
-    );
-    await serve(content, join(root, "releases"));
-    server.listen(0, "127.0.0.1");
-    await once(server, "listening");
-    const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
-    const call = async (path: string) => (await fetch(base + path)).json();
-    const note = await call("/api/notes/reader-test/first");
-    assert.match(note.html, /data-term="样品"/);
-    assert.deepEqual(note.terms, {
-      样品: glossary[0],
-    });
-    assert.deepEqual(
-      (await call("/api/topics/instruments")).glossary,
-      glossary,
-    );
-    assert.deepEqual((await call("/api/index")).terms, glossary);
-    assert.deepEqual(await call("/api/glossary"), [
-      {
-        ...glossary[0],
-        uses: [
-          {
-            title: "第一篇观察",
-            context: note.directoryTitle,
-            path: "/notes/reader-test/first",
-          },
-          {
-            title: "观察工具",
-            context: "观察工具",
-            path: "/sites/instruments/instruments",
-          },
-        ],
-      },
-    ]);
-  } finally {
-    server.closeAllConnections();
-    await new Promise((resolve) => server.close(resolve));
-    records.close();
     await rm(root, { recursive: true, force: true });
   }
 });

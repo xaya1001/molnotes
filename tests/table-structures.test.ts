@@ -19,16 +19,16 @@ import { blockSearchText } from "../shared/topic-blocks.ts";
 import { validateTopicContent } from "../shared/topic-content.ts";
 import { recordsCsv, filterRecords } from "../src/ui/topic/patent-filter.ts";
 import type { Library } from "../shared/chemical-library/types.ts";
-const fixture = async () =>
-  JSON.parse(
-    await readFile(
-      "tests/fixtures/content/sites/fable-patent/content.json",
-      "utf8",
-    ),
-  );
+const baseFixture = JSON.parse(
+  await readFile(
+    "tests/fixtures/content/sites/fable-patent/content.json",
+    "utf8",
+  ),
+);
+const fixture = () => structuredClone(baseFixture);
 
 test("table spans retain gaps and reject overlapping or out-of-range groups", async () => {
-  const content = await fixture();
+  const content = fixture();
   const table = {
     type: "table",
     caption: "Samples",
@@ -63,7 +63,7 @@ test("table structures reuse compound identities and named layouts, including ke
   });
   compound.variants = { reverse: prepareInputVariant(rd, compound, "OCC") };
   const library: Library = { [compound.id]: compound };
-  const content = await fixture();
+  const content = fixture();
   content.data.rows = [
     [
       { ref: compound.id, variant: "reverse" },
@@ -114,7 +114,7 @@ test("table structures reuse compound identities and named layouts, including ke
 });
 
 test("record structures share drawings while queries and CSV keep their original values", async () => {
-  const content = await fixture();
+  const content = fixture();
   const before = validateTopicContent(structuredClone(content)).data!
     .collections!.examples;
   const csv = recordsCsv(before, before.records);
@@ -165,7 +165,7 @@ test("unresolved table structures and invalid compound variants reject compilati
 });
 
 test("table group rows span the data columns and remain searchable", async () => {
-  const content = await fixture();
+  const content = fixture();
   content.chapters[0].blocks = [
     {
       type: "table",
@@ -214,7 +214,7 @@ test("SAR group drawings keep a common core aligned without changing base layout
     library[c.id] = c;
   }
   const before = structuredClone(library);
-  const content = await fixture();
+  const content = fixture();
   content.data.collections.examples.records[0].smiles = smiles[0];
   content.data.collections.examples.records[1].smiles = smiles[1];
   const raw = structuredClone(content.data.collections.examples.records);
@@ -268,16 +268,6 @@ test("SAR group drawings keep a common core aligned without changing base layout
   assert.equal(item.structureFigures, undefined);
 });
 
-test("table quantities keep identifiers plain and chemical subscripts adjacent", () => {
-  const runs = tableTextPieces("IC50 nM; CH3 25 °C").flatMap(
-    (piece) => piece.runs,
-  );
-  assert.deepEqual(
-    runs.filter((run) => run.script === "sub").map((run) => run.text),
-    ["3"],
-  );
-});
-
 test("table automatic subscripts distinguish complete formula words from identifiers", () => {
   for (const text of [
     "AXT6",
@@ -317,6 +307,7 @@ test("table automatic subscripts distinguish complete formula words from identif
   }
   for (const [text, digits] of [
     ["CH2", ["2"]],
+    ["IC50 nM; CH3 25 °C", ["3"]],
     ["Et3N", ["3"]],
     ["NH2 CO2 CF3", ["2", "2", "3"]],
     ["Boc2O Me3N Ph2P", ["2", "3", "2"]],
@@ -342,7 +333,7 @@ test("table automatic subscripts distinguish complete formula words from identif
 
 test("SAR references reject absent groups and collections while unconfirmed structures remain valid", async () => {
   for (const invalid of [{ cases: "missing" }, { collection: "missing" }]) {
-    const content = await fixture();
+    const content = fixture();
     const block = {
       type: "sar-cases",
       cases: "pairs",
@@ -355,12 +346,12 @@ test("SAR references reject absent groups and collections while unconfirmed stru
       /unknown SAR/,
     );
   }
-  const unconfirmed = await fixture();
+  const unconfirmed = fixture();
   unconfirmed.data.collections.examples.records[0].smiles = "";
   await assert.doesNotReject(
     compileTableStructures(unconfirmed, {}, "sites/sample/content.json"),
   );
-  const unknown = await fixture();
+  const unknown = fixture();
   unknown.data.sarCases.pairs[0].ids = ["missing"];
   await assert.rejects(
     compileTableStructures(unknown, {}, "sites/sample/content.json"),

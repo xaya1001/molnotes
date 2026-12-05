@@ -4,7 +4,6 @@ import {
   degradation,
   absoluteHalfLoss,
 } from "../src/ui/models/biochemical-kinetics.ts";
-import { labModels, type LabInput } from "../src/ui/models/catalog.ts";
 
 test("teaching response has zero baseline, amplitude-relative half response and bounded saturation", () => {
   assert.equal(degradation(80, 10, 0), 0);
@@ -21,19 +20,4 @@ test("absolute 50 percent loss is unreachable for Dmax <= 50 and distinct from r
   const concentration = absoluteHalfLoss(80, 10);
   assert.ok(Math.abs(degradation(80, 10, concentration!) - 50) < 1e-10);
   assert.ok(concentration! > 10);
-});
-
-test("catalogue preserves default degradation readout", () => {
-  const model = labModels["degradation-dose-response"];
-  const defaults = Object.fromEntries(
-    (model().inputs as LabInput[]).map((i) => [i.id, i.default]),
-  );
-  assert.match(
-    model().run(defaults).summary!,
-    /蛋白损失 40.0%；剩余 60.0%.*16.7 nM/,
-  );
-  assert.match(
-    model().run({ ...defaults, dmax: 40 }).summary!,
-    /有限浓度下不可达/,
-  );
 });

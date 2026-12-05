@@ -54,7 +54,6 @@ test("merges independent leaves, membership changes and intentional deletions", 
 });
 
 test("two clients merge through conditional HTTP, retain conflict input, and explicitly resolve against latest", async () => {
-  const { recordSync } = await import("../src/ui/record-sync.ts");
   const original = globalThis.fetch;
   let document = {
       notes: { a: "old" },
@@ -111,7 +110,6 @@ test("two clients merge through conditional HTTP, retain conflict input, and exp
 });
 
 test("deferred successful save retains pending input and unrelated merged fields before explicit conflict resolution", async () => {
-  const { recordSync } = await import("../src/ui/record-sync.ts");
   const original = globalThis.fetch;
   let remote: { notes: Record<string, string>; bookmarks: string[] } = {
       notes: { a: "old", b: "old" },
@@ -178,7 +176,6 @@ test("deferred successful save retains pending input and unrelated merged fields
 });
 
 test("a response rejected by the current content codec does not advance the client baseline", async () => {
-  const { recordSync } = await import("../src/ui/record-sync.ts");
   const original = globalThis.fetch;
   let version = 1,
     invalid = false,
@@ -219,7 +216,6 @@ test("a response rejected by the current content codec does not advance the clie
 });
 
 test("pending drafts survive reload, merge remote edits, and retain conflicts until explicit resolution", async () => {
-  const { recordSync } = await import("../src/ui/record-sync.ts");
   const items = new Map<string, string>();
   const storage = draftStorage(items);
   const original = globalThis.fetch;

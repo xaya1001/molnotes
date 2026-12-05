@@ -11,6 +11,8 @@ import { prepareLibraryFigure } from "../scripts/figure-preparation.ts";
 import { loadFigureStyle } from "../scripts/figure-route.ts";
 import { walkGeometry } from "../src/ui/library/geometry-walk.ts";
 import { compileFigure } from "../scripts/figure-scene.ts";
+import { figureViews } from "../scripts/figure-draw.ts";
+import { diagnoseFigureLayouts } from "../scripts/figure-diagnostics.ts";
 import { figureChargeDiagnostics } from "../scripts/figure-chemistry-diagnostics.ts";
 import { moleculeToolkit } from "../shared/molecule-toolkit.ts";
 import { prepareCompound } from "../shared/chemical-library/chemistry.ts";
@@ -236,15 +238,17 @@ test("comparison states and absent arrowheads retain explicit atom maps", async 
 });
 
 async function stateDiagnostics(state: SchemeState) {
-  const { drawFigure } = await import("../scripts/figure-draw.ts");
   const compiled = await compileFigure({
     kind: "scheme",
     states: { event: state },
     arrows: {},
   });
   const diagnostics = [];
-  for await (const rendered of drawFigure(compiled.entries, compiled.reference))
-    diagnostics.push(...rendered.diagnostics);
+  const style = await loadFigureStyle();
+  for (const view of figureViews(compiled.entries, compiled.reference)) {
+    const geometry = await prepareLibraryFigure(compiled.entries, view, style);
+    diagnostics.push(...diagnoseFigureLayouts(geometry, style));
+  }
   return diagnostics;
 }
 
@@ -389,7 +393,6 @@ test("aromatic triple-bond pi sources retain their molecular graph", async () =>
   const placement = drawingPanels(entry)[0].scene.molecules[0];
   const compound = compiled.entries[placement.compound];
   assert.ok(compound.kind === "compound");
-  const { moleculeToolkit } = await import("../shared/molecule-toolkit.ts");
   const toolkit = await moleculeToolkit();
   const layout = compound.variants![placement.variant!];
   const molecule = toolkit.get_mol(
@@ -444,7 +447,6 @@ test("independent mechanism panels retain the library's saved depiction", async 
 });
 
 test("fragment placement preserves the compound's shared default layout", async () => {
-  const { moleculeToolkit } = await import("../shared/molecule-toolkit.ts");
   const compound = prepareCompound(await moleculeToolkit(), {
     id: "cmp_mixture",
     title: "Mixture",
@@ -493,15 +495,14 @@ test("reacting ends face each other across independent panels", async () => {
   });
   const { prepareFigure } = await import("../src/ui/library/prepare.ts");
   const { loadFigureFonts } = await import("../scripts/figure-fonts.ts");
-  const { loadFigureStyle } = await import("../scripts/figure-route.ts");
-  const { moleculeToolkit } = await import("../shared/molecule-toolkit.ts");
+  const style = await loadFigureStyle();
   const geometry = await prepareFigure(
     compiled.entries,
     { ...compiled.reference, frame: "event" },
     {
       toolkit: await moleculeToolkit(),
       fonts: await loadFigureFonts(),
-      style: await loadFigureStyle(),
+      style,
     },
   );
   const entry = figureEntry(compiled.entries[compiled.reference.ref]);
@@ -514,9 +515,7 @@ test("reacting ends face each other across independent panels", async () => {
   const rest = Object.entries(geometry.atomPoints)
     .filter(([key]) => key.startsWith("a:"))
     .map(([, point]) => point);
-  const bondLength = parseFloat(
-    (await loadFigureStyle()).values["--chemical-bond"],
-  );
+  const bondLength = parseFloat(style.values["--chemical-bond"]);
   const approach = { x: donor.x - acceptor.x, y: donor.y - acceptor.y };
   assert.ok(Math.hypot(approach.x, approach.y) <= 2.3 * bondLength);
   const projection = rest.reduce(

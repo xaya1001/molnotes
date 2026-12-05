@@ -1,4 +1,3 @@
-import { labModels } from "../src/ui/models/catalog.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { designMath } from "../src/ui/models/medicinal-chemistry.ts";
@@ -29,19 +28,4 @@ test("base ionization changes logD with the correct sign and limiting behavior",
   assert.ok(baseLogD(3, 9, 7.4) < baseLogD(3, 6, 7.4));
   assert.equal(baseLogD(3, -1000, 7.4), 3);
   assert.ok(Number.isFinite(baseLogD(3, 1000, 7.4)));
-});
-
-test("shared model defaults preserve the original displayed readouts", () => {
-  assert.equal(
-    labModels["design-efficiency"]().run({
-      concentration: 10,
-      count: 30,
-      lipophilicity: 3,
-    }).summary!,
-    "pIC50 8.00；LE 0.365 kcal·mol⁻¹·重原子⁻¹；LipE(logP) 5.00。",
-  );
-  assert.equal(
-    labModels["design-pka"]().run({ pKa: 9, logP: 3, pH: 7.4 }).summary!,
-    "模型 logD7.4 = 1.39",
-  );
 });

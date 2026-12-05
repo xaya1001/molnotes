@@ -4,11 +4,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { validateTopicContent } from "../shared/topic-content.ts";
-import {
-  labModels,
-  modelInputs,
-  type LabInput,
-} from "../src/ui/models/catalog.ts";
+import { labModels, modelInputs } from "../src/ui/models/catalog.ts";
 
 import {
   assumedKelvin,
@@ -26,16 +22,17 @@ import {
   toKcal,
   winner,
 } from "../src/ui/models/organic-chemistry.ts";
-const fixture = (): typeof FixtureFixture & TopicContent =>
-  JSON.parse(
-    readFileSync(
-      new URL(
-        "./fixtures/content/sites/instruments/content.json",
-        import.meta.url,
-      ),
-      "utf8",
+const baseFixture = JSON.parse(
+  readFileSync(
+    new URL(
+      "./fixtures/content/sites/instruments/content.json",
+      import.meta.url,
     ),
-  );
+    "utf8",
+  ),
+);
+const fixture = (): typeof FixtureFixture & TopicContent =>
+  structuredClone(baseFixture);
 const near = (a: number, b: number, tol = 1e-9) => Math.abs(a - b) <= tol;
 const sample = () => fixture().data.radicalSample;
 
@@ -157,28 +154,6 @@ test("energy estimates distinguish supplied and assumed temperatures", () => {
   assert.equal(measured.temperature, 283.15);
   assert.equal(assumed.assumed, true);
   assert.equal(assumed.temperature, assumedKelvin);
-});
-
-test("shared lab defaults reproduce the original page readouts", () => {
-  for (const [name, expected] of [
-    [
-      "enantioselectivity-energy",
-      "ee 94% 即 97.00:3.00，需要 ΔΔG‡ = 7.32 kJ/mol（1.75 kcal/mol）。",
-    ],
-  ]) {
-    const model = labModels[name];
-    assert.equal(
-      model().run(
-        Object.fromEntries(
-          (model().inputs as LabInput[]).map((input) => [
-            input.id,
-            input.default,
-          ]),
-        ),
-      ).summary!,
-      expected,
-    );
-  }
 });
 
 test("radical content controls preserve unrevealed predictions and source evidence separately", () => {

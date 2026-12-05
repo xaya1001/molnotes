@@ -12,16 +12,17 @@ import {
 import { labModels, modelInputs } from "../src/ui/models/catalog.ts";
 import { validateTopicContent } from "../shared/topic-content.ts";
 
-const fixture = (): typeof FixtureFixture & TopicContent =>
-  JSON.parse(
-    readFileSync(
-      new URL(
-        "./fixtures/content/sites/instruments/content.json",
-        import.meta.url,
-      ),
-      "utf8",
+const baseFixture = JSON.parse(
+  readFileSync(
+    new URL(
+      "./fixtures/content/sites/instruments/content.json",
+      import.meta.url,
     ),
-  );
+    "utf8",
+  ),
+);
+const fixture = (): typeof FixtureFixture & TopicContent =>
+  structuredClone(baseFixture);
 
 test("apparent Ki keeps its units, zero-ATP limit and dependence on ATP/Km", () => {
   assert.equal(apparentKi(1, 0, 50), 1);
@@ -88,12 +89,19 @@ test("drug-action comparison selects declared roles independently of row order",
   const model = labModels["atp-selectivity"];
   modelInputs(model, data);
   assert.equal(model(data).run({ exponent: 1 }).tables![0].rows[2][4], "18.0");
+  assert.equal(
+    model(data)
+      .run({ exponent: 3 })
+      .summary!.match(/\d+\.\d+/g)
+      ?.at(-1),
+    "11.8",
+  );
   data.variants.reverse();
   data.comparison = { numerator: "Variant A", denominator: "Variant B" };
   modelInputs(model, data);
   const output = model(data).run({ exponent: 1 });
   assert.equal(output.tables![0].rows[0][0], "Variant B");
-  assert.match(output.summary!, /0.2 倍/);
+  assert.deepEqual(output.summary!.match(/\d+\.\d+/g), ["10.0", "0.2"]);
   assert.equal(output.tables![0].caption, data.caption);
   assert.deepEqual(output.tables![0].columns, data.columns);
 });

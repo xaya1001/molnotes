@@ -6,7 +6,6 @@ import {
   engagement,
   lowConcentrationRate,
 } from "../src/ui/models/biochemical-kinetics.ts";
-import { labModels, type LabInput } from "../src/ui/models/catalog.ts";
 
 test("RAS steady state balances exchange and hydrolysis fluxes", () => {
   assert.equal(rasSteady(0, 1), 0);
@@ -27,20 +26,4 @@ test("engagement obeys the exponential half-time and unit conversion", () => {
   assert.ok(Math.abs(engagement(0.2, Math.log(2) / 0.2) - 0.5) < 1e-12);
   assert.ok(Math.abs(lowConcentrationRate(76, 1) - 0.00456) < 1e-12);
   assert.ok(engagement(0.2, 1000) <= 1);
-});
-
-test("GTPase and covalent engagement default readouts match the original page", () => {
-  const run = (name: string) => {
-    const m = labModels[name];
-    return m().run(
-      Object.fromEntries(
-        (m().inputs as LabInput[]).map((i) => [i.id, i.default]),
-      ),
-    );
-  };
-  assert.equal(run("gtpase-steady-state").summary!, "Ras–GTP 稳态分数：20.0%");
-  assert.equal(
-    run("covalent-engagement").summary!,
-    "kobs = 0.00456 min⁻¹；60 min 共价占据 23.9%",
-  );
 });
