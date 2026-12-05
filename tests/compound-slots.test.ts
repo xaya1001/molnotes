@@ -4,7 +4,7 @@ import { cp, mkdtemp, readFile, writeFile, rm } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { tmpdir } from "node:os";
 import { readUnit } from "../scripts/content/content-files.ts";
-import { moleculeToolkit } from "../shared/molecule-toolkit.ts";
+import { moleculeToolkit } from "../scripts/molecule-toolkit.ts";
 import {
   prepareCompound,
   prepareInputVariant,

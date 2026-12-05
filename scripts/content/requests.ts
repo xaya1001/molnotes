@@ -4,7 +4,7 @@ import { readFile, readdir } from "node:fs/promises";
 import { join } from "node:path";
 import { isObject } from "../../shared/json.ts";
 import { parseNote } from "../../shared/notes-index.ts";
-import { moleculeToolkit } from "../../shared/molecule-toolkit.ts";
+import { moleculeToolkit } from "../molecule-toolkit.ts";
 import { validateFigureInput } from "../figure-input.ts";
 import { expandFigureSmiles } from "../figure-scene.ts";
 import type {
@@ -68,7 +68,7 @@ async function figure(value: unknown) {
 }
 
 /** The single registry for request fields, validation and completion skills. */
-export const requestKinds: Record<
+const requestKinds: Record<
   string,
   {
     fields: Record<string, Check>;

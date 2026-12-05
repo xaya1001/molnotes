@@ -1,6 +1,7 @@
 import type { Point } from "../../../shared/chemical-library/types.ts";
 import type {
   FigureBox,
+  FigureNode,
   FigureRect,
   FigureMatrix,
 } from "../../../shared/chemical-library/geometry.ts";
@@ -105,3 +106,45 @@ export function mainRowBox(glyphs: FigureBox[]) {
     }),
   )!;
 }
+
+export function walkGeometry(
+  node: FigureNode,
+  visit: (node: FigureNode, matrix: FigureMatrix) => void,
+  parent = identityMatrix(),
+) {
+  const matrix = multiplyMatrix(parent, node.transform);
+  visit(node, matrix);
+  if (node.kind === "group")
+    for (const child of node.children) walkGeometry(child, visit, matrix);
+}
+
+export function segmentDistance(p: Point, a: Point, b: Point) {
+  const dx = b.x - a.x,
+    dy = b.y - a.y,
+    t = Math.max(
+      0,
+      Math.min(
+        1,
+        ((p.x - a.x) * dx + (p.y - a.y) * dy) / (dx * dx + dy * dy || 1),
+      ),
+    );
+  return Math.hypot(p.x - a.x - t * dx, p.y - a.y - t * dy);
+}
+export function crosses(a: Point, b: Point, c: Point, d: Point) {
+  const s = (p: Point, q: Point, r: Point) =>
+    (q.x - p.x) * (r.y - p.y) - (q.y - p.y) * (r.x - p.x);
+  return s(a, b, c) * s(a, b, d) < 0 && s(c, d, a) * s(c, d, b) < 0;
+}
+
+export const addPoint = (a: Point, b: Point): Point => ({
+  x: a.x + b.x,
+  y: a.y + b.y,
+});
+export const subtractPoint = (a: Point, b: Point): Point => ({
+  x: a.x - b.x,
+  y: a.y - b.y,
+});
+export const scalePoint = (p: Point, k: number): Point => ({
+  x: p.x * k,
+  y: p.y * k,
+});

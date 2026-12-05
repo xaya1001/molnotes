@@ -1,4 +1,4 @@
-import { mainRowBox, rectangle } from "./geometry-math.ts";
+import { crosses, mainRowBox, rectangle } from "./geometry-math.ts";
 import { ringExteriorAngle } from "../../../shared/chemical-library/chemistry.ts";
 import type { Point } from "../../../shared/chemical-library/types.ts";
 import { type FigureGroup, type FigureScene } from "./scene-geometry.ts";
@@ -316,11 +316,6 @@ export function spaceAtomNumber(
     "transform",
     `translate(${note.transform[4] + chosen.x - center.x} ${note.transform[5] + chosen.y - center.y})`,
   );
-}
-function crosses(a: Point, b: Point, c: Point, d: Point) {
-  const side = (p: Point, q: Point, r: Point) =>
-    (q.x - p.x) * (r.y - p.y) - (q.y - p.y) * (r.x - p.x);
-  return side(a, b, c) * side(a, b, d) < 0 && side(c, d, a) * side(c, d, b) < 0;
 }
 
 // Place drawing-added wedges without changing their sense.

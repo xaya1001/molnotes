@@ -63,3 +63,12 @@ export function computeDefaultCoords(
   mol.normalize_depiction(0, -1);
   return ok;
 }
+
+export function parseSmiles(
+  toolkit: Pick<ChemicalToolkit, "get_mol">,
+  smiles: string,
+) {
+  const mol = toolkit.get_mol(smiles);
+  if (!mol) throw new Error("Invalid SMILES");
+  return mol;
+}

@@ -1,10 +1,11 @@
+import { figureViewKey } from "../shared/chemical-library/views.ts";
 import { panelGraph } from "./helpers/figure-graph.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { topicFigures } from "../shared/content-preview.ts";
 import type { TopicContent } from "../src/ui/topic/content.ts";
 import type { Library, Figure } from "../shared/chemical-library/types.ts";
-import { moleculeToolkit } from "../shared/molecule-toolkit.ts";
+import { moleculeToolkit } from "../scripts/molecule-toolkit.ts";
 import { prepareCompound } from "../shared/chemical-library/chemistry.ts";
 async function compoundFixture() {
   return prepareCompound(await moleculeToolkit(), {
@@ -87,6 +88,15 @@ test("library mechanism previews collect the overview or the explicitly selected
     [undefined, undefined],
   );
   assert.ok(figures[1].where.includes("[second]"));
+  const { prepareFigureViews } =
+    await import("../scripts/content/figure-build.ts");
+  const overview = { ref: mechanism.id };
+  const frame = { ref: mechanism.id, frame: "second" };
+  const { renders } = await prepareFigureViews(library, [overview, frame], ".");
+  const plans = renders[figureViewKey(overview)].cardPlans;
+  assert.ok(plans?.length);
+  assert.ok(plans.every(({ width, rows }) => width > 0 && rows > 0));
+  assert.equal(renders[figureViewKey(frame)].cardPlans, undefined);
   topic.chapters[0].blocks = [
     { type: "figure-ref", ref: mechanism.id, frame: "missing" },
   ];

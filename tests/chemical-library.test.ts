@@ -4,11 +4,10 @@ import { compileFigure } from "../scripts/figure-scene.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { computeDefaultCoords } from "../shared/chemical-toolkit.ts";
-import { moleculeToolkit } from "../shared/molecule-toolkit.ts";
+import { moleculeToolkit } from "../scripts/molecule-toolkit.ts";
 import {
   prepareCompound,
   validateCompound,
-  alignCoordinates,
   atomMaps,
   placedCoordinates,
   drawingMolecule,
@@ -225,71 +224,6 @@ test("a convergent graph counts the longest route and rejects a reaction cycle",
   const first = Object.values(figure.graph.arrows)[0];
   figure.graph.arrows.loop = { ...first, from: first.to, to: first.from };
   assert.throws(() => figureRouteMetrics(figure), /cycle/);
-});
-
-test("alignment preserves distances while placing explicitly corresponding atoms", () => {
-  const coords = { a: { x: 0, y: 0 }, b: { x: 1, y: 0 }, c: { x: 1, y: 1 } };
-  const result = alignCoordinates(
-    coords,
-    { p: { x: 2, y: 2 }, q: { x: 2, y: 3 } },
-    [
-      ["a", "p"],
-      ["b", "q"],
-    ],
-  );
-  assert.deepEqual(result.a, { x: 2, y: 2 });
-  assert.ok(Math.abs(result.c.x - 1) < 1e-10);
-  assert.ok(Math.abs(result.c.y - 3) < 1e-10);
-});
-
-test("R templates join only the selected permitted attachment and retain a real molecular graph", async () => {
-  const { instantiateTemplate } =
-    await import("../shared/chemical-library/templates.ts");
-  const rd = await moleculeToolkit();
-  const t = prepareCompound(rd, {
-    id: "cmp_template",
-    title: "Template",
-    smiles: "CC(=O)[*:1]",
-    sources,
-  });
-  const side = prepareCompound(rd, {
-    id: "cmp_side",
-    title: "Substituent",
-    smiles: "[*:1]OC",
-    sources,
-  });
-  side.attachment = side.atomIds[0];
-  validateCompound(rd, side);
-  t.template = [
-    {
-      atom: t.atomIds[3],
-      label: "R¹",
-      allowed: [side.id],
-      description: "Acyl substituent",
-    },
-  ];
-  const result = instantiateTemplate(
-    rd,
-    t,
-    { [t.atomIds[3]]: side.id },
-    { [side.id]: side },
-  );
-  const mol = rd.get_mol(result)!;
-  try {
-    assert.equal(mol.get_smiles(), "COC(C)=O");
-  } finally {
-    mol.delete();
-  }
-  assert.throws(
-    () =>
-      instantiateTemplate(
-        rd,
-        t,
-        { [t.atomIds[3]]: "cmp_missing" },
-        { [side.id]: side },
-      ),
-    /not allowed/,
-  );
 });
 
 test("persistent atom maps survive traversal changes and mirrored geometry preserves stereochemistry", async () => {

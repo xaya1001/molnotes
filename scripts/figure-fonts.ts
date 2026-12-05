@@ -1,6 +1,6 @@
 import { readFile } from "node:fs/promises";
 import notoUnicode from "@fontsource/noto-sans-sc/unicode.json" with { type: "json" };
-import { moleculeToolkit } from "../shared/molecule-toolkit.ts";
+import { moleculeToolkit } from "./molecule-toolkit.ts";
 import { decodeFigureFont } from "../src/ui/library/font-geometry.ts";
 import type {
   FigureFont,

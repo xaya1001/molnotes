@@ -9,7 +9,7 @@ import { panelReferences, type Panels } from "../shared/panels.ts";
 import { mkdir, readFile, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { chromium } from "playwright";
-import { moleculeToolkit } from "../shared/molecule-toolkit.ts";
+import { moleculeToolkit } from "./molecule-toolkit.ts";
 import {
   topicFigures,
   type PreviewNote,

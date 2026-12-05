@@ -18,6 +18,7 @@ import type {
   FigureNode,
 } from "../../../shared/chemical-library/geometry.ts";
 import {
+  crosses,
   multiplyMatrix,
   mainRowBox,
   transformBox,
@@ -26,7 +27,7 @@ import {
 import type { FigureStyle } from "./scene-geometry.ts";
 import type { FigureRect } from "../../../shared/chemical-library/geometry.ts";
 import { rectangle } from "./geometry-math.ts";
-import { walkGeometry } from "./geometry-walk.ts";
+import { walkGeometry } from "./geometry-math.ts";
 import { minimumVisibleBondFraction } from "./geometry-spacing.ts";
 import {
   samplePath,
@@ -53,11 +54,6 @@ function inside(p: Point, r: FigureRect, pad = 0) {
     p.y > r.top + pad &&
     p.y < r.bottom - pad
   );
-}
-function intersect(a: Point, b: Point, c: Point, d: Point) {
-  const side = (p: Point, q: Point, r: Point) =>
-    (q.x - p.x) * (r.y - p.y) - (q.y - p.y) * (r.x - p.x);
-  return side(a, b, c) * side(a, b, d) < 0 && side(c, d, a) * side(c, d, b) < 0;
 }
 function samples(el: Measured) {
   return el.node.kind === "path" ? samplePath(el.node.d, 1.5, el.matrix) : [];
@@ -808,12 +804,7 @@ export function figureGeometryDiagnostics(
           continue;
         for (let j = 1; j < b.points.length; j++)
           if (
-            intersect(
-              a.points[i - 1],
-              a.points[i],
-              b.points[j - 1],
-              b.points[j],
-            )
+            crosses(a.points[i - 1], a.points[i], b.points[j - 1], b.points[j])
           ) {
             hit = true;
             break;
@@ -834,12 +825,7 @@ export function figureGeometryDiagnostics(
       for (let i = 1; i < a.points.length && !hit; i++)
         for (let j = 1; j < b.points.length; j++)
           if (
-            intersect(
-              a.points[i - 1],
-              a.points[i],
-              b.points[j - 1],
-              b.points[j],
-            )
+            crosses(a.points[i - 1], a.points[i], b.points[j - 1], b.points[j])
           ) {
             hit = true;
             break;

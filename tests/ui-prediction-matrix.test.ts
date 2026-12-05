@@ -2,7 +2,6 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   defineMatrix,
-  matrixAnswersField,
   matrixCellId,
   type MatrixInput,
 } from "../src/ui/matrix/model.ts";
@@ -135,31 +134,6 @@ test("the grid opens only when every required cell has an answer", () => {
   // a pick for a cell that is not required does not count
   assert.equal(model.isComplete({ "s3:r1": 0, "s1:r1": 0 }), false);
   assert.equal(define({ required: [] }).isComplete({}), true);
-});
-
-test("the answer field stores choice positions and rejects anything else instead of dropping it", () => {
-  const field = matrixAnswersField(define(), "试剂矩阵");
-  assert.deepEqual(field.empty(), {});
-  assert.deepEqual(field.parse(undefined), {});
-  assert.deepEqual(field.parse({ "s1:r1": 0, "s2:r1": 2 }), {
-    "s1:r1": 0,
-    "s2:r1": 2,
-  });
-  for (const bad of [
-    { "s3:r1": 0 },
-    { "s1:r1": 3 },
-    { "s1:r1": -1 },
-    { "s1:r1": 1.5 },
-    { "s1:r1": "0" },
-    { "s1:r1": null },
-  ])
-    assert.throws(
-      () => field.parse(bad),
-      /试剂矩阵的预测选项无效/,
-      JSON.stringify(bad),
-    );
-  for (const bad of [[], "x", 3, null])
-    assert.throws(() => field.parse(bad), /试剂矩阵的预测记录格式错误/);
 });
 
 test("labels, tones and duplicate ids are checked when the matrix is defined", () => {

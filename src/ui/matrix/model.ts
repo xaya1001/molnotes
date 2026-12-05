@@ -5,8 +5,6 @@
 // reader is asked about the cells in `required`, one by one, and the answers
 // are choice positions kept by the caller.
 
-import type { RecordField } from "../../contracts/records.ts";
-
 /**
  * How a result looks in the grid. `untested` is a cell the source did not
  * measure; the others tint the cell with the token of that name.
@@ -168,37 +166,5 @@ export function defineMatrix(input: MatrixInput): MatrixModel {
     isCorrect: (id, choice) => input.choices[choice] === cellById(id).outcome,
     isComplete: (answers) =>
       input.required.every((id) => answers[id] !== undefined),
-  };
-}
-
-/**
- * The reader's picks as a topic-owned record field (`createTopicRecords`
- * `extras`): cell id to the position of the pick in `choices`. A stored pick
- * for an unknown cell or position is rejected, never dropped.
- */
-export function matrixAnswersField(
-  model: Pick<MatrixModel, "required" | "choices">,
-  label = "预测矩阵",
-): RecordField<Record<string, number>> {
-  return {
-    empty: () => ({}),
-    parse(value) {
-      if (value === undefined) return {};
-      if (typeof value !== "object" || value === null || Array.isArray(value))
-        throw new Error(`${label}的预测记录格式错误`);
-      const next: Record<string, number> = {};
-      for (const [id, pick] of Object.entries(value)) {
-        if (
-          !model.required.includes(id) ||
-          typeof pick !== "number" ||
-          !Number.isInteger(pick) ||
-          pick < 0 ||
-          pick >= model.choices.length
-        )
-          throw new Error(`${label}的预测选项无效`);
-        next[id] = pick;
-      }
-      return next;
-    },
   };
 }

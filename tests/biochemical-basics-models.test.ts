@@ -75,10 +75,9 @@ test("chapter predictions use the documented ionization and kinetic values", () 
   near(m.velocity(10, 10, 100, 10, 10, "competitive"), 100 / 3);
 });
 
-test("dissociative half-life converts to koff and residence time", () => {
+test("dissociative half-life determines the rate and fraction dissociated", () => {
   near(m.koffFromHalfLife(2100), Math.LN2 / 2100);
   assert.ok(Math.abs(m.koffFromHalfLife(2100) - 3.3e-4) < 1e-6);
-  near(m.residenceTime(m.koffFromHalfLife(2100)) / 60, 2100 / 60 / Math.LN2);
   near(m.dissociated(300 * 60, 300 * 60), 0.5);
   assert.ok(Math.abs(m.dissociated(24 * 3600, 300 * 60) - 0.964) < 1e-3);
 });

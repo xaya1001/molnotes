@@ -1,3 +1,4 @@
+import { crosses, segmentDistance } from "./geometry-math.ts";
 import type { Point } from "../../../shared/chemical-library/types.ts";
 import type { FigureRect } from "../../../shared/chemical-library/geometry.ts";
 /** Boundary contact, without treating a closed path's interior as ink. */
@@ -114,21 +115,4 @@ export function angleBetween(a: Point, b: Point) {
       180) /
     Math.PI
   );
-}
-export function segmentDistance(p: Point, a: Point, b: Point) {
-  const dx = b.x - a.x,
-    dy = b.y - a.y,
-    t = Math.max(
-      0,
-      Math.min(
-        1,
-        ((p.x - a.x) * dx + (p.y - a.y) * dy) / (dx * dx + dy * dy || 1),
-      ),
-    );
-  return Math.hypot(p.x - a.x - t * dx, p.y - a.y - t * dy);
-}
-export function crosses(a: Point, b: Point, c: Point, d: Point) {
-  const s = (p: Point, q: Point, r: Point) =>
-    (q.x - p.x) * (r.y - p.y) - (q.y - p.y) * (r.x - p.x);
-  return s(a, b, c) * s(a, b, d) < 0 && s(c, d, a) * s(c, d, b) < 0;
 }

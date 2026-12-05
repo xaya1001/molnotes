@@ -57,7 +57,7 @@ export interface NotesUnit extends UnitBase {
 export type ContentUnit = SiteUnit | NotesUnit;
 
 const slugPattern = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
-export function unitName(unit: string): {
+function unitName(unit: string): {
   kind: ContentUnit["kind"];
   slug: string;
 } {

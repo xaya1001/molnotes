@@ -56,7 +56,7 @@ function nativeWedges(mol: Mol) {
         : [];
     });
 }
-export function matchingScaffold(rd: MainModule, mol: Mol) {
+function matchingScaffold(rd: MainModule, mol: Mol) {
   for (const data of scaffolds) {
     const query = rd.get_qmol(data.smarts)!;
     try {

@@ -36,9 +36,7 @@ async function command(config: SystemConfig, file: string, args: string[]) {
   return stdout.trim();
 }
 
-export async function readActualStatus(
-  config: SystemConfig,
-): Promise<SystemStatus> {
+async function readActualStatus(config: SystemConfig): Promise<SystemStatus> {
   let running: SystemStatus["running"] = {
     revision: null,
     image: null,

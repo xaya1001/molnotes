@@ -1,12 +1,17 @@
+import {
+  addPoint as add,
+  subtractPoint as sub,
+  scalePoint as mul,
+  crosses,
+  segmentDistance,
+} from "./geometry-math.ts";
 import type {
   Point,
   ElectronArrow,
 } from "../../../shared/chemical-library/types.ts";
 import {
-  crosses,
   polygonsOverlap,
   polygonHitsSegment,
-  segmentDistance,
   angleBetween,
   arrowheadsOverlap,
 } from "./geometry-collision.ts";
@@ -33,9 +38,6 @@ export interface ArrowBox {
   right: number;
   bottom: number;
 }
-const add = (a: Point, b: Point): Point => ({ x: a.x + b.x, y: a.y + b.y });
-const sub = (a: Point, b: Point): Point => ({ x: a.x - b.x, y: a.y - b.y });
-const mul = (p: Point, k: number): Point => ({ x: p.x * k, y: p.y * k });
 const dot = (a: Point, b: Point) => a.x * b.x + a.y * b.y;
 const norm = (a: Point) => Math.hypot(a.x, a.y);
 const dist = (a: Point, b: Point) => norm(sub(a, b));

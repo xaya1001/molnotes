@@ -1,4 +1,5 @@
-import { compileNotes } from "../../shared/notes-index.ts";
+import { moleculeToolkit } from "../molecule-toolkit.ts";
+import { compileNotes, noteMarkdown } from "../../shared/notes-index.ts";
 import {
   validateTopicContent,
   validateTopicChapter,
@@ -18,7 +19,32 @@ import {
   compilePracticeExercises,
   readPracticeChapters,
 } from "./practice-markdown.ts";
-import { lintProse, proseTerms } from "./prose-lint.ts";
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
+
+async function proseTerms(root: string): Promise<string[]> {
+  return JSON.parse(await readFile(join(root, "prose-terms.json"), "utf8"));
+}
+
+function lintProse(body: string, file: string, terms: string[]) {
+  const errors: string[] = [];
+  const tokens = noteMarkdown().parse(body, { file });
+  for (const token of tokens) {
+    if (token.type !== "inline") continue;
+    for (const child of token.children ?? []) {
+      if (child.type === "text") {
+        for (const term of terms)
+          if (child.content.includes(term))
+            errors.push(`${file}: forbidden prose term: ${term}`);
+        if (/第\s*[0-9]+\s*篇/.test(child.content))
+          errors.push(`${file}: chapter announcement in prose`);
+      }
+      if (child.type === "code_inline" && /^\{[^{}]+\}$/.test(child.content))
+        errors.push(`${file}: chemical name marked as code`);
+    }
+  }
+  return errors;
+}
 
 type SiteInput = {
   kind: "site";
@@ -32,7 +58,7 @@ type SiteInput = {
 type NotesInput = {
   kind: "notes";
   root: string;
-  input: Parameters<typeof compileNotes>[0];
+  input: Omit<Parameters<typeof compileNotes>[0], "loadMoleculeToolkit">;
 };
 type ChapterInput = Omit<SiteInput, "kind"> & {
   kind: "chapter";
@@ -65,7 +91,10 @@ export async function compileUnit(
       const errors = lintProse(note.body, note.file, terms);
       if (errors.length) throw new Error(errors.join("\n"));
     }
-    return compileNotes(input.input);
+    return compileNotes({
+      ...input.input,
+      loadMoleculeToolkit: moleculeToolkit,
+    });
   }
   const where = `${input.unit}/content.json`;
   let authored = input.authored;

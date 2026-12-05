@@ -6,7 +6,6 @@ import {
   panelArrows,
 } from "../../../shared/chemical-library/figure-layout.ts";
 import { arrowViaPanels, mergeBoundAnnotations } from "./figure-via.ts";
-import { fitFigureCanvas } from "./figure-canvas.ts";
 import { chemicalFigureStyle } from "../../../shared/chemical-library/style.ts";
 import { prepareMarkush } from "./markush-geometry.ts";
 import { finishScaffoldGeometry } from "./scaffold-geometry.ts";
@@ -36,10 +35,15 @@ import {
   counterionGroups,
   ionPairDistance,
 } from "../../../shared/chemical-library/ion-layout.ts";
-import { transformPoint, rectangle, unionBoxes } from "./geometry-math.ts";
+import {
+  scalePoint as mul,
+  transformPoint,
+  rectangle,
+  unionBoxes,
+} from "./geometry-math.ts";
 import { boxOverlapsPolygon } from "./geometry-collision.ts";
 import { pathContours, inkIntersectsBox } from "./path-geometry.ts";
-import { refreshGeometry } from "./geometry-tree.ts";
+import { fitFigureCanvas, refreshGeometry } from "./geometry-tree.ts";
 import { wrapFigureText, figureLabelLines } from "./text-runs.ts";
 import { solidArrow } from "./arrow-layout.ts";
 import {
@@ -104,7 +108,6 @@ const elementSymbols =
     " ",
   );
 const plus = (a: Point, b: Point) => ({ x: a.x + b.x, y: a.y + b.y });
-const mul = (p: Point, s: number) => ({ x: p.x * s, y: p.y * s });
 const radians = (n: number) => (n * Math.PI) / 180;
 const toward = (angle: number, r: number) => ({
   x: Math.cos(radians(angle)) * r,

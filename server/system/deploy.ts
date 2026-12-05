@@ -135,7 +135,6 @@ export async function deployRevision(
       throw deploymentError("canonical checkout is not main");
     if (await run("checkout.clean", "git", ["status", "--porcelain"]))
       throw deploymentError("canonical checkout is not clean");
-    await checkedMain(target);
     await run("checkout.fetch", "git", [
       "-c",
       "credential.helper=!gh auth git-credential",

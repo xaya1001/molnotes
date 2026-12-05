@@ -73,13 +73,6 @@ export function panelGroups(panels: Panels) {
   });
   return groups;
 }
-export function panelColumns(count: number, width: number, minimum: number) {
-  for (const columns of count === 4 ? [2] : [3, 2])
-    if (columns <= count && (width - (columns - 1) * 16) / columns >= minimum)
-      return columns;
-  return 1;
-}
-
 export function panelReference(item: PanelItem): FigureReference | undefined {
   if (!item.ref) return undefined;
   const { title, text, flow, ...reference } = item;

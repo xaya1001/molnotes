@@ -2,7 +2,6 @@ import { panelGraph } from "./helpers/figure-graph.ts";
 import test, { type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import {
-  mkdir,
   mkdtemp,
   readFile,
   readdir,
@@ -207,10 +206,6 @@ test("cache pruning preserves recent keys and shared data and refuses an active 
   await utimes(join(inputs, currentKey + ".json"), 2, 2);
   await utimes(join(inputs, oldKey + ".json"), 3, 3);
   assert.ok(await cache.preparation(currentKey));
-  await mkdir(join(directory, "thumbnails"));
-  await writeFile(join(directory, "thumbnails", oldKey + ".json"), "{}");
-  await writeFile(join(directory, oldKey + ".json"), "{}");
-  await writeFile(join(directory, oldKey + ".png"), "stale");
   await writeFile(join(data, oldKey + ".png"), "stale");
   await writeFile(join(directory, "keep.txt"), "unmanaged");
 
@@ -226,7 +221,6 @@ test("cache pruning preserves recent keys and shared data and refuses an active 
     inputs: 2,
     proofs: 1,
     data: 2,
-    legacy: 3,
   });
   assert.equal((await readdir(data)).length, 2);
   assert.ok(await cache.preparation(currentKey));

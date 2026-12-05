@@ -1,7 +1,7 @@
 import { RECORD_VERSION } from "../src/contracts/records.ts";
 import { expect, test } from "./helpers/test.ts";
 import { putRecords } from "./helpers/records.ts";
-import { moleculeToolkit } from "../shared/molecule-toolkit.ts";
+import { moleculeToolkit } from "../scripts/molecule-toolkit.ts";
 import {
   prepareCompound,
   prepareInputVariant,

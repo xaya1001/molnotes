@@ -1,12 +1,12 @@
 import type { ChemicalGraph } from "../shared/chemical-library/chemistry.ts";
 import type { Point } from "../shared/chemical-library/types.ts";
 import {
+  addPoint as add,
   crosses,
+  scalePoint as mul,
+  subtractPoint as sub,
   segmentDistance,
-} from "../src/ui/library/geometry-collision.ts";
-const add = (a: Point, b: Point): Point => ({ x: a.x + b.x, y: a.y + b.y });
-const sub = (a: Point, b: Point): Point => ({ x: a.x - b.x, y: a.y - b.y });
-const mul = (a: Point, k: number): Point => ({ x: a.x * k, y: a.y * k });
+} from "../src/ui/library/geometry-math.ts";
 const norm = (a: Point) => Math.hypot(a.x, a.y);
 const dist = (a: Point, b: Point) => norm(sub(a, b));
 const mean = (ids: number[], pos: Point[]) =>

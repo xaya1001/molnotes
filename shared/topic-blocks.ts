@@ -1,11 +1,12 @@
-import { exerciseBlockTypes, isExerciseBlock } from "../src/ui/topic/blocks.ts";
+import { requireText as text } from "./json.ts";
+import { exerciseBlockTypes } from "../src/ui/topic/blocks.ts";
 import {
   validateFigureReference,
   validateImageReference,
 } from "./chemical-library/contract.ts";
 import { validateSubstrateScope } from "./reaction-scheme.ts";
 import { validateAbbreviations } from "./molecule-abbreviations.ts";
-import { definePanels, panelsText } from "./panels.ts";
+import { definePanels } from "./panels.ts";
 import type {
   StructureSetInput,
   StructureSet,
@@ -14,19 +15,21 @@ import type {
 // how blocks refer to each other. A chapter is a sequence of blocks; any block
 // may refer to large values in the topic's `data` by key. This is the one definition
 // of the catalogue; the runtime renders exactly these types.
+import { resolveData } from "./topic-runtime.ts";
 import { defineDataTable } from "../src/ui/data/values.ts";
 import { defineMatrix } from "../src/ui/matrix/model.ts";
+import { labDataValidators } from "./lab-data-validation.ts";
 import { labModels } from "../src/ui/models/catalog.ts";
+import type { LabEntry } from "../src/ui/models/model.ts";
 import { defineStructureSet } from "../src/ui/structure/model.ts";
-import { defineFlow, flowText } from "../src/ui/diagrams/flow.ts";
-import { defineTimeline, timelineText } from "../src/ui/diagrams/model.ts";
+import { defineFlow } from "../src/ui/diagrams/flow.ts";
+import { defineTimeline } from "../src/ui/diagrams/model.ts";
 import type { MoleculeData } from "../src/ui/chemistry/types.ts";
 import type {
   TableCell,
   TableRow,
   TopicBlock,
 } from "../src/ui/topic/blocks.ts";
-import type { ExerciseEntry } from "../src/ui/topic/content.ts";
 import {
   isFiniteNumber,
   isInteger,
@@ -47,8 +50,9 @@ function assert(condition: unknown, message: string): asserts condition {
   if (!condition) throw new Error(message);
 }
 
-function text(value: unknown, where: string): asserts value is string {
-  assert(typeof value === "string" && value.trim(), `${where} must be text`);
+function checkedLabInputs(model: LabEntry, data?: unknown) {
+  if (model.dataKind) labDataValidators[model.dataKind](data);
+  return model(data).inputs;
 }
 
 function optionalText(
@@ -451,9 +455,11 @@ function validateExercise(exercise: JsonObject, where: string): string[] {
         `${where} readout model ${readout.model} is not in the catalogue`,
       );
       assert(
-        defined(() => model().inputs, undefined, `${where} readout`).some(
-          (item) => item.id === readout.input && item.kind === "number",
-        ),
+        defined(
+          () => checkedLabInputs(model),
+          undefined,
+          `${where} readout`,
+        ).some((item) => item.id === readout.input && item.kind === "number"),
         `${where} readout input ${readout.input} is not a number input of ${readout.model}`,
       );
     }
@@ -496,125 +502,6 @@ function validateExercise(exercise: JsonObject, where: string): string[] {
     ...(exercise.excerpt === undefined ? [] : [exercise.excerpt]),
     ...evidence,
   ];
-}
-
-/**
- * The exercises and answer gates of a chapter, with their record IDs.
- */
-export function chapterExercises(
-  chapter: { id: string; blocks: readonly TopicBlock[] },
-  data?: Record<string, unknown>,
-): Omit<ExerciseEntry, "chapter">[] {
-  const found: Omit<ExerciseEntry, "chapter">[] = [];
-  for (const block of chapter.blocks) {
-    if (isExerciseBlock(block)) found.push({ id: block.id, exercise: block });
-    if (block.type === "quiz" && block.id !== undefined)
-      found.push({
-        id: block.id,
-        exercise: {
-          type: "quiz",
-          questions: block.questions,
-          diagnostic: block.diagnostic === true,
-        },
-      });
-    if (block.type === "matrix")
-      found.push({
-        id: block.id ?? chapter.id,
-        exercise: {
-          type: "matrix",
-          model: defineMatrix(resolveData(block.matrix, data, "matrix")),
-        },
-      });
-  }
-  return found;
-}
-
-/** The prose of a chapter's blocks, for the search index; `data` resolves values kept there. */
-export function blockSearchText(
-  blocks: readonly TopicBlock[],
-  data?: Record<string, unknown>,
-): (string | undefined)[] {
-  return blocks.flatMap((block): (string | undefined)[] => {
-    switch (block.type) {
-      case "heading":
-      case "paragraph":
-      case "callout":
-        return [block.text];
-      case "list":
-        return block.items;
-      case "table":
-        return [
-          block.caption,
-          ...block.columns,
-          ...resolveData(block.rows, data, "table rows")
-            .flat()
-            .map((cell) =>
-              typeof cell === "string" ? cell : "text" in cell ? cell.text : "",
-            ),
-          ...(block.spans ?? []).map((s) => s.label),
-        ];
-      case "tabs":
-        return block.items.flatMap((item) => [
-          item.label,
-          ...blockSearchText(item.blocks, data),
-        ]);
-      case "molecule":
-        return [block.name];
-      case "molecules":
-        return resolveData(block.items, data, "molecules").map((m) => m.name);
-      case "formula":
-        return block.caption === undefined ? [] : [block.caption];
-      case "figure-ref":
-        return block.caption === undefined ? [] : [block.caption];
-      case "figure":
-        return [block.caption];
-      case "panels":
-        return panelsText(
-          definePanels({
-            mode: block.mode,
-            caption: block.caption,
-            items: block.items,
-          }),
-        );
-      case "lab":
-        return [block.title, block.intro];
-      case "data-table":
-        return [block.title];
-      case "spectrum":
-        return [block.caption];
-      case "matrix":
-        return [block.heading, block.caption];
-      case "timeline":
-        return [
-          ...(block.caption ? [block.caption] : []),
-          ...timelineText(
-            defineTimeline(resolveData(block.timeline, data, "timeline")),
-          ),
-        ];
-      case "flow":
-        return [
-          ...(block.caption ? [block.caption] : []),
-          ...flowText(defineFlow(resolveData(block.flow, data, "flow"))),
-        ];
-      default:
-        return [];
-    }
-  });
-}
-
-/** Resolves a field that may name an entry of the topic's `data` instead of holding the value. */
-export function resolveData<T>(
-  value: T | string,
-  data: Record<string, unknown> | undefined,
-  where: string,
-): T {
-  if (typeof value !== "string") return value;
-  assert(
-    isObject(data) && value in data,
-    `${where} refers to unknown data ${value}`,
-  );
-  // The caller checks the value it resolves.
-  return data[value] as T;
 }
 
 /** Allowed fields for each block type; shared identity fields apply to every block. */
@@ -1158,7 +1045,11 @@ export function validateBlocks(
         }
         const model = labModels[String(block.model)];
         assert(model, `${here} model ${block.model} is not in the catalogue`);
-        const inputs = defined(() => model(modelData).inputs, undefined, here);
+        const inputs = defined(
+          () => checkedLabInputs(model, modelData),
+          undefined,
+          here,
+        );
         const inRange = (values: unknown, what: string) => {
           assert(isObject(values), `${here} ${what} must be an object`);
           for (const [id, value] of Object.entries(values)) {

@@ -1,6 +1,6 @@
 import { computed, type Ref } from "vue";
 
-export function figureGrid(
+function figureGrid(
   count: number,
   widest: number,
   width: number,

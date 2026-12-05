@@ -4,11 +4,9 @@ import {
   chapterRoutePath,
   resolveData,
   topicExercises,
-  validateTopicContent,
-} from "../../../shared/topic-content.ts";
+} from "../../../shared/topic-runtime.ts";
 import type { MoleculeData } from "../chemistry/types.ts";
 import type { EvidenceSource, Excerpt, ReadingItem } from "../evidence.ts";
-import { validateEvidence } from "../evidence.ts";
 import type { MatrixModel } from "../matrix/model.ts";
 import type { DataRef, TopicBlock } from "./blocks.ts";
 
@@ -292,27 +290,12 @@ export type Topic<Content extends TopicContent = TopicContent> = Content & {
 
 export type CheckedTopic = Topic<CheckedContent>;
 
-/**
- * Checks the shared contract of a topic's content.json (cross references
- * between chapters, blocks, excerpts, sources and quiz) and returns
- * it with the lookups every page needs. Topic-specific fields keep their
- * types.
- */
+/** Add runtime lookups to a topic from the published snapshot. */
 export function defineTopicContent<Content extends TopicContent>(
   content: Content,
 ): Topic<Content> {
-  validateTopicContent(content);
   const quiz = content.quiz ?? [];
   const excerpts = content.excerpts ?? [];
-  validateEvidence(content.sources, excerpts, content.reading ?? []);
-  for (const chapter of content.chapters)
-    validateEvidence(
-      content.sources,
-      (chapter.excerpts ?? []).filter(
-        (item): item is Excerpt => typeof item !== "string",
-      ),
-      chapter.reading ?? [],
-    );
   const chapterById = (id: string) => {
     const chapter = content.chapters.find((item) => item.id === id);
     if (!chapter) throw new Error(`Unknown chapter: ${id}`);

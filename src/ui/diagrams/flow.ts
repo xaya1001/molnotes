@@ -73,7 +73,7 @@ export interface Flow {
 }
 
 /** More boxes than this no longer read as one figure. */
-export const mostNodes = 20;
+const mostNodes = 20;
 const kinds: FlowKind[] = ["box", "ask", "end", "note"];
 const tones: FlowTone[] = ["accent", "muted"];
 const idPattern = /^[\p{L}\p{N}_-]+$/u;
@@ -905,120 +905,6 @@ function mainLine(flow: Flow) {
     new Set(ranks).size === ranks.length &&
     mainEdges.every((e) => !line.has(e.a) || rank[e.b] - rank[e.a] === 1);
   return fits ? [...line].sort((a, b) => rank[a] - rank[b]) : null;
-}
-
-/** Whether a flow has nodes to fold under its main line, and a main line to fold them under. */
-export function foldable(flow: Flow): boolean {
-  const line = mainLine(flow);
-  return !!line && line.length < flow.nodes.length;
-}
-
-/** Whether the folded flow needs the right-hand rail. */
-export function foldRail(flow: Flow): boolean {
-  const line = new Set(mainLine(flow) ?? []);
-  const { mainEdges } = structure(flow);
-  return mainEdges.some((e) => !line.has(e.a));
-}
-
-export function foldFlow(
-  flow: Flow,
-  width: number,
-  sizes: FlowSize[],
-  labels: ({ w: number; h: number } | null)[],
-  space: FlowSpacing,
-): FlowLayout {
-  const line = mainLine(flow)!;
-  const { sideEdges, satellite, rank } = structure(flow);
-  const indent = space.side;
-  const rail = space.cross;
-  const onLine = new Set(line);
-  // Each node off the line goes under the line's node of its rank, or the
-  // nearest one before it.
-  const host = (n: number) =>
-    [...line].reverse().find((p) => rank[p] <= rank[n]) ?? line[0];
-  const items: { node: number; depth: number }[] = [];
-  const withSides = (node: number, depth: number) => {
-    items.push({ node, depth });
-    for (const e of sideEdges.filter((e) => e.a === node))
-      items.push({ node: e.b, depth: depth + 1 });
-  };
-  for (const p of line) {
-    withSides(p, 0);
-    flow.nodes.forEach((_, n) => {
-      if (!onLine.has(n) && !satellite.has(n) && host(n) === p) withSides(n, 1);
-    });
-  }
-  // Room above a node for the text of the edge coming down into it.
-  const textAbove = (n: number) => {
-    const i = flow.edges.findIndex(
-      (e, j) => e.to === flow.nodes[n].id && labels[j],
-    );
-    return i < 0 ? 0 : labels[i]!.h + space.pad;
-  };
-  const nodes = flow.nodes.map(() => ({ x: 0, y: 0, w: 0 }));
-  let y = 0;
-  items.forEach(({ node, depth }, k) => {
-    if (k)
-      y +=
-        (depth ? 2 * space.pad : space.rank) +
-        (depth && !satellite.has(node) ? 0 : textAbove(node));
-    nodes[node] = { x: depth * indent, y, w: width - depth * indent };
-    y += sizes[node].h;
-  });
-  const top = (n: number) => nodes[n].y + sizes[n].tag;
-  const bottom = (n: number) => nodes[n].y + sizes[n].h;
-  const mid = (n: number) => (top(n) + bottom(n)) / 2;
-  const right = width + rail / 2;
-  const edges = flow.edges.map((edge, i) => {
-    const a = flow.nodes.findIndex((n) => n.id === edge.from);
-    const b = flow.nodes.findIndex((n) => n.id === edge.to);
-    const label = labels[i];
-    if (edge.side) {
-      const x = nodes[a].x + indent / 2;
-      return {
-        points: [
-          [x, bottom(a)],
-          [x, mid(b)],
-          [nodes[b].x, mid(b)],
-        ] as Point[],
-        label: label
-          ? { x: x + 6, y: nodes[b].y - label.h - space.pad / 2 }
-          : null,
-      };
-    }
-    if (onLine.has(a)) {
-      const x = indent / 2;
-      return {
-        points: [
-          [x, bottom(a)],
-          [x, top(b)],
-        ] as Point[],
-        label: label
-          ? { x: x + 6, y: nodes[b].y - label.h - space.pad / 2 }
-          : null,
-      };
-    }
-    return {
-      points: [
-        [width, mid(a)],
-        [right, mid(a)],
-        [right, mid(b)],
-        [width, mid(b)],
-      ] as Point[],
-      label: label
-        ? {
-            x: width - label.w - 6,
-            y: (mid(a) + mid(b) - label.h) / 2,
-          }
-        : null,
-    };
-  });
-  return {
-    width: foldRail(flow) ? width + rail : width,
-    height: y,
-    nodes,
-    edges,
-  };
 }
 
 function topological(count: number, edges: { a: number; b: number }[]) {

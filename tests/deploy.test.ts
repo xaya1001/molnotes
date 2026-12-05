@@ -86,6 +86,15 @@ test("successful deployment retains images only after verification and activatio
   const h = fixture();
   const result = await deployRevision(config, revision, h.dependencies);
   assert.equal(result.result, "success");
+  const remote = h.calls.filter((call) => call.includes(" ls-remote "));
+  assert.equal(remote.length, 1);
+  assert.ok(
+    h.calls.indexOf(remote[0]) > h.calls.indexOf("git rev-parse FETCH_HEAD"),
+  );
+  assert.ok(
+    h.calls.indexOf(remote[0]) <
+      h.calls.indexOf("git merge --ff-only FETCH_HEAD"),
+  );
   assert.deepEqual(result.images.removed, [`sha256:${"f".repeat(64)}`]);
   assert.ok(
     h.calls.findIndex((call) => call.startsWith("docker image ls")) >

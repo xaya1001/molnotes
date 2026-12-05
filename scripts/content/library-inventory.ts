@@ -2,7 +2,7 @@ import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { randomUUID } from "node:crypto";
 import { sha256 } from "../../shared/assets.ts";
-import { moleculeToolkit } from "../../shared/molecule-toolkit.ts";
+import { moleculeToolkit } from "../molecule-toolkit.ts";
 import { graphSignature } from "../../shared/chemical-library/chemistry.ts";
 import type { Library } from "../../shared/chemical-library/types.ts";
 

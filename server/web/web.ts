@@ -92,7 +92,7 @@ export function createWebServer({
       if (req.method === "GET" && topicMatch) {
         const snapshot = await content();
         const topic = await snapshot.cached(path, async () => {
-          const value = await readTopic(snapshot, topicMatch[1]);
+          const value = readTopic(snapshot, topicMatch[1]);
           return value && json(value);
         });
         if (topic) sendEncoded(req, res, topic);
@@ -134,7 +134,7 @@ export function createWebServer({
       if (req.method === "GET" && noteMatch) {
         const snapshot = await content();
         const note = await snapshot.cached(path, async () => {
-          const value = await readNote(snapshot, noteMatch[1], noteMatch[2]);
+          const value = readNote(snapshot, noteMatch[1], noteMatch[2]);
           return value && json(value);
         });
         if (note) sendEncoded(req, res, note);

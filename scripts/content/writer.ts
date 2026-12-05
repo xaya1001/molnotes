@@ -22,7 +22,7 @@ import {
   validateTopicSchemes,
   validateTopicValues,
 } from "./topic-validation.ts";
-import { topicBasePath } from "../../shared/topic-content.ts";
+import { topicBasePath } from "../../shared/topic-runtime.ts";
 
 export async function writerCommand(
   root: string,

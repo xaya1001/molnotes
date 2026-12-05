@@ -1,9 +1,10 @@
+import { escapeHtml as escape } from "../shared/markup.ts";
 import { mkdir, writeFile, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { conformations, scaffolds } from "./figure-template-data.ts";
 import { prepareCompound } from "../shared/chemical-library/chemistry.ts";
 import { scaffoldLayout } from "./figure-scaffolds.ts";
-import { moleculeToolkit } from "../shared/molecule-toolkit.ts";
+import { moleculeToolkit } from "./molecule-toolkit.ts";
 import { loadFigureFonts } from "./figure-fonts.ts";
 import { prepareFigure } from "../src/ui/library/prepare.ts";
 import { geometrySvg } from "../src/ui/library/geometry-tree.ts";
@@ -33,8 +34,6 @@ const sources = [
     note: "Neutral template examples",
   },
 ];
-const escape = (s: string) =>
-  s.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll('"', "&quot;");
 async function render(entry: LibraryEntry, name: string) {
   const geometry = await prepareFigure(
     { [entry.id]: entry },

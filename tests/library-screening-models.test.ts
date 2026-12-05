@@ -24,9 +24,6 @@ test("copy-number tails and the reads needed match the closed forms", () => {
   assert.ok(m.probAtLeast(4, needed, p) >= 0.95);
   assert.ok(m.probAtLeast(4, needed - 1, p) < 0.95);
   assert.throws(() => m.probAtLeast(1, 10, 1.5), /0 到 1/);
-  near(m.keptShare(821, 65230), 0.012, 0.001, "Aurora A kept share");
-  near(m.keptShare(61929, 190363), 0.33, 0.005, "p38 kept share");
-  assert.throws(() => m.keptShare(70000, 65230), /总读数/);
 });
 
 test("concentrations print in the unit that keeps them readable", () => {
@@ -37,32 +34,19 @@ test("concentrations print in the unit that keeps them readable", () => {
   assert.throws(() => m.formatMolar(0), /为正/);
 });
 
-test("regions and positions a reader marked are judged against the checked atoms", () => {
-  assert.equal(m.regionMatch([], [1, 2]), "none");
-  assert.equal(m.regionMatch([1, 2], [1, 2, 3]), "all");
-  assert.equal(m.regionMatch([1, 9], [1, 2, 3]), "some");
-  assert.equal(m.regionMatch([9], [1, 2, 3]), "none");
-  assert.equal(m.positionsFound([0, 6], [0, 6]), 2);
-  assert.equal(m.positionsFound([0, 3], [0, 6]), 1);
-  assert.equal(m.positionsFound([0, 0], [0, 6]), 1);
-});
-
-test("split-and-pool size, enrichment and round projection use explicit counts", () => {
-  assert.equal(m.libraryComponents([10, 20, 30]), 6000);
+test("enrichment and round projection use explicit counts", () => {
   assert.equal(m.enrichment(10, 1000, 10000), 100);
   const control = { copies: 100, reads: 10000, library: 1000000, rounds: 3 };
   assert.ok(Math.abs(m.shareAfterRounds(3, control) - 0.01) < 1e-12);
   assert.ok(m.shareAfterRounds(1, control) < m.shareAfterRounds(3, control));
   assert.throws(() => m.shareAfterRounds(4, control));
-  assert.throws(() => m.libraryComponents([10, 0]));
 });
 
-test("linking energy and ligand efficiency use molar concentrations", () => {
+test("linking energy uses molar concentrations", () => {
   const cost = m.linkingCost(1e-3, 1e-4, 1e-6);
   assert.ok(Math.abs(cost.ideal - 1e-7) < 1e-20);
   assert.ok(Math.abs(cost.ratio - 10) < 1e-12);
   assert.ok(
     Math.abs(cost.energy - 0.001987204 * 298.15 * Math.log(10)) < 1e-10,
   );
-  assert.equal(m.ligandEfficiency(1e-6, 20), (1.37 * 6) / 20);
 });

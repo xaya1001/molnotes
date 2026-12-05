@@ -1,9 +1,16 @@
+import type {
+  MeasuredDataset,
+  MeasuredOverlaySeries,
+  OverlayConfig,
+  OverlayData,
+} from "./data.ts";
 import {
-  isObject,
-  isFiniteNumber,
-  type JsonObject,
-} from "../../../shared/json.ts";
-import { lab, type LabEntry } from "./model.ts";
+  absoluteHalfLoss,
+  degradation,
+  proteinAt,
+  residence,
+} from "./kinetics.ts";
+import { lab, labWithData, type LabEntry } from "./model.ts";
 /**
  * Binding and induced-proximity teaching models. Concentrations are nM, time is h. Equilibrium,
  * mass conservation and constant synthesis assumptions define these teaching models.
@@ -46,7 +53,7 @@ function associationCurve(kon: number) {
         ? equilibrium * (1 - Math.exp(-rate * t))
         : atWashout * Math.exp(-koff * (t - 2))),
   ]);
-  return { koff, residence: 1 / koff, curve };
+  return { koff, residence: residence(koff), curve };
 }
 /**
  * Three-body equilibrium for a free drug concentration with binary
@@ -121,37 +128,13 @@ function ternaryTotal(
     effectorTotal,
   );
 }
-/** Protein loss (%) from baseline for a hyperbolic concentration response. */
-function degradation(dmax: number, halfMax: number, drug: number) {
-  return (dmax * drug) / (halfMax + drug);
-}
-/**
- * Concentration giving an absolute 50 % loss, or null when Dmax ≤ 50 %
- * makes it unreachable at finite concentration.
- */
-function absoluteHalfLoss(dmax: number, halfMax: number) {
-  return dmax > 50 ? (halfMax * 50) / (dmax - 50) : null;
-}
-/**
- * Protein level (% of baseline) at time t (h) with basal half-life
- * `halfLife`, an added first-order degradation rate `kdeg` (h⁻¹) until
- * `washout`, and baseline synthesis throughout.
- */
 function degradationLevel(
   halfLife: number,
   kdeg: number,
   washout: number,
   t: number,
 ) {
-  const basal = Math.LN2 / halfLife;
-  const steady = basal / (basal + kdeg);
-  const atWashout = steady + (1 - steady) * Math.exp(-(basal + kdeg) * washout);
-  return (
-    100 *
-    (t <= washout
-      ? steady + (1 - steady) * Math.exp(-(basal + kdeg) * t)
-      : 1 + (atWashout - 1) * Math.exp(-basal * (t - washout)))
-  );
+  return proteinAt(t, halfLife, kdeg, washout);
 }
 /** The same level sampled over 72 h. */
 function degradationKinetics(halfLife: number, kdeg: number, washout: number) {
@@ -465,98 +448,6 @@ const series = (
   ...(scatter ? { scatter: true } : {}),
 });
 
-interface MeasuredOverlaySeries {
-  kind:
-    | "signal-peak"
-    | "protein-decrease-peak"
-    | "protein-time"
-    | "protein-washout";
-  dataset: string;
-  name: string;
-}
-
-interface OverlayChoice {
-  value: string;
-  label: string;
-  series: MeasuredOverlaySeries[];
-}
-interface OverlayConfig {
-  label: string;
-  choices: OverlayChoice[];
-}
-interface OverlayData {
-  overlays: Record<string, OverlayConfig>;
-  [dataset: string]: unknown;
-}
-interface MeasuredDataset {
-  dose: number[];
-  signal: number[];
-  hours: number[];
-  level: number[];
-  pretreatHours: number;
-  start: number;
-}
-function validateOverlays(
-  data: unknown,
-  group: string,
-  kinds: string[],
-): asserts data is OverlayData {
-  const text = (v: unknown): v is string =>
-    typeof v === "string" && v.trim().length > 0;
-  function require(valid: unknown, field: string): asserts valid {
-    if (!valid) throw new Error(`实测叠加数据 ${field} 无效`);
-  }
-  const config =
-    isObject(data) && isObject(data.overlays)
-      ? data.overlays[group]
-      : undefined;
-  require(isObject(config) &&
-    text(config.label) &&
-    Array.isArray(config.choices) &&
-    config.choices.length > 0, group);
-  const values = new Set(["none"]);
-  for (const choice of config.choices) {
-    require(isObject(choice) &&
-      text(choice.value) &&
-      !values.has(choice.value) &&
-      text(choice.label), "choice");
-    values.add(choice.value);
-    require(Array.isArray(choice.series) && choice.series.length > 0, "series");
-    for (const descriptor of choice.series) {
-      require(isObject(descriptor) &&
-        (kinds as readonly unknown[]).includes(descriptor.kind) &&
-        text(descriptor.name) &&
-        text(descriptor.dataset) &&
-        Object.hasOwn(data as object, descriptor.dataset), "descriptor");
-      const r = (data as JsonObject)[descriptor.dataset] as MeasuredDataset;
-      const dose =
-        descriptor.kind === "signal-peak" ||
-        descriptor.kind === "protein-decrease-peak";
-      const x = dose ? r?.dose : r?.hours;
-      const y = descriptor.kind === "signal-peak" ? r?.signal : r?.level;
-      require(Array.isArray(x) &&
-        x.length > 0 &&
-        Array.isArray(y) &&
-        x.length === y.length, "paired arrays");
-      require(x.every(
-        (v: unknown) =>
-          isFiniteNumber(v) &&
-          (descriptor.kind === "signal-peak" ? v > 0 : v >= 0),
-      ) &&
-        y.every((v: unknown) => isFiniteNumber(v) && v >= 0), "measurements");
-      if (descriptor.kind === "signal-peak")
-        require(Math.max(...r.signal) > 0, "signal peak");
-      if (descriptor.kind === "protein-decrease-peak")
-        require(Math.max(...r.level.map((v: number) => 100 - v)) >
-          0, "maximum protein decrease");
-      if (descriptor.kind === "protein-washout")
-        require([r.start, r.pretreatHours].every(
-          (v: unknown) => isFiniteNumber(v) && v >= 0,
-        ), "washout start/offset");
-    }
-  }
-}
-
 function overlayInputs(numeric: LabInput[], config: OverlayConfig): LabInput[] {
   return [
     ...numeric,
@@ -676,13 +567,7 @@ export const inducedProximityModels: Record<string, LabEntry> = {
       };
     },
   }),
-  "ternary-equilibrium": lab<OverlayData>({
-    validateData(data): asserts data is OverlayData {
-      validateOverlays(data, "concentration", [
-        "signal-peak",
-        "protein-decrease-peak",
-      ]);
-    },
+  "ternary-equilibrium": labWithData("concentrationOverlay", {
     inputs: (data) =>
       overlayInputs(proximityInputs.Ternary, data.overlays.concentration),
     run(
@@ -803,10 +688,7 @@ export const inducedProximityModels: Record<string, LabEntry> = {
       };
     },
   }),
-  "degradation-recovery": lab<OverlayData>({
-    validateData(data): asserts data is OverlayData {
-      validateOverlays(data, "time", ["protein-time", "protein-washout"]);
-    },
+  "degradation-recovery": labWithData("timeOverlay", {
     inputs: (data) =>
       overlayInputs(proximityInputs.Kinetics, data.overlays.time),
     run(

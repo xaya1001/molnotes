@@ -20,7 +20,7 @@ import {
 import { loadFigureFonts } from "./figure-fonts.ts";
 import { conformationGeometry } from "../src/ui/library/conformation-geometry.ts";
 import { createHash } from "node:crypto";
-import { moleculeToolkit } from "../shared/molecule-toolkit.ts";
+import { moleculeToolkit } from "./molecule-toolkit.ts";
 import {
   abbreviationFragments,
   type AbbreviationName,

@@ -3,10 +3,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { withInstrumentChapters } from "./helpers/instrument-chapters.ts";
-import {
-  validateTopicContent,
-  chapterExercises,
-} from "../shared/topic-content.ts";
+import { validateTopicContent } from "../shared/topic-content.ts";
+import { chapterExercises } from "../shared/topic-runtime.ts";
 
 const fixture: typeof FixtureFixture = JSON.parse(
   await readFile(

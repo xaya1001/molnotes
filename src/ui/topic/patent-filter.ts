@@ -3,7 +3,6 @@ import type {
   Measurement,
   Assignment,
 } from "../../../shared/patent-contract.ts";
-import { gradeText } from "./patent.ts";
 import type {
   RecordCollection,
   CollectionRecord,
@@ -193,4 +192,3 @@ export function recordsCsv(
     .map((row) => row.map(cell).join(","))
     .join("\r\n");
 }
-export { gradeText };

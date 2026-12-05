@@ -71,29 +71,6 @@ export function distance(
   return distanceBetween(findAtom(atoms, a), findAtom(atoms, b));
 }
 
-/** The atom of `group` that lies closest to `from`, and how far away it is. */
-export function nearestAtom(
-  from: PdbAtom,
-  group: readonly PdbAtom[],
-): { atom: PdbAtom; distance: number } {
-  let best: { atom: PdbAtom; distance: number } | undefined;
-  for (const atom of group) {
-    const d = distanceBetween(from, atom);
-    if (!best || d < best.distance) best = { atom, distance: d };
-  }
-  if (!best) throw new Error("Empty atom group");
-  return best;
-}
-
-/** Atoms of one residue (a ligand included) in one chain. */
-export function residueAtoms(
-  atoms: readonly PdbAtom[],
-  chain: string,
-  resi: number,
-) {
-  return atoms.filter((a) => a.chain === chain && a.resi === resi);
-}
-
 export function meanB(atoms: readonly PdbAtom[], refs: readonly AtomRef[]) {
   const values = refs.map((ref) => findAtom(atoms, ref).b);
   return values.reduce((sum, v) => sum + v, 0) / values.length;

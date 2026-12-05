@@ -11,7 +11,7 @@ import type {
 } from "../shared/chemical-library/types.ts";
 import { compilePanelScene, type PanelCell } from "./figure-panels.ts";
 import { compileGraphLayout } from "./figure-route.ts";
-import { moleculeToolkit } from "../shared/molecule-toolkit.ts";
+import { moleculeToolkit } from "./molecule-toolkit.ts";
 import {
   compoundView,
   graphOf,

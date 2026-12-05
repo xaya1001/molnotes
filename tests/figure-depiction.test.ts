@@ -2,7 +2,7 @@ import { arrowAt } from "./helpers/figure-graph.ts";
 import { appearances } from "../shared/chemical-library/figure-layout.ts";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { moleculeToolkit } from "../shared/molecule-toolkit.ts";
+import { moleculeToolkit } from "../scripts/molecule-toolkit.ts";
 import { relievedCoordinates } from "../scripts/figure-coordinate-relief.ts";
 
 test("aligned route depictions preserve a linear triple-bond centre", async () => {

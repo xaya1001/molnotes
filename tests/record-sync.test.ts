@@ -10,6 +10,14 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { mergeRecords, recordSync } from "../src/ui/record-sync.ts";
 
+import { RECORD_VERSION, createRecordCodec } from "../src/contracts/records.ts";
+import {
+  loadSiteRecords,
+  readSiteRecords,
+  updateTopicSnapshot,
+} from "../src/ui/site-records.ts";
+import type { IndexedTopic } from "../shared/topic-index.ts";
+
 function draftStorage(items = new Map<string, string>()) {
   return {
     getItem: (key: string) => items.get(key) ?? null,
@@ -333,3 +341,32 @@ for (const when of ["before", "after"]) {
     assert.deepEqual(remote, { cells: { "b:y": 1 }, bookmarks: ["other"] });
   });
 }
+
+test("the site reports unsupported saved records and summarizes the current topic state", async (t) => {
+  const topic: IndexedTopic = {
+    slug: "sample",
+    title: "Sample",
+    chapters: [{ id: "a", title: "A", number: 1, path: "/sites/sample/a" }],
+    answerKey: {},
+    exercises: [],
+    problems: [],
+  };
+  const { empty } = createRecordCodec({
+    chapterIds: ["a"],
+    quiz: [],
+    extras: {},
+  });
+  t.mock.method(globalThis, "fetch", async () =>
+    Response.json({
+      topics: { sample: { ...empty(), version: RECORD_VERSION - 1 } },
+      notes: {},
+    }),
+  );
+  await loadSiteRecords();
+  assert.equal(readSiteRecords([topic]).topics[0].state, "unreadable");
+
+  updateTopicSnapshot(topic.slug, { ...empty(), complete: ["a"] });
+  const { state, complete } = readSiteRecords([topic]).topics[0];
+  assert.equal(state, "ok");
+  assert.deepEqual(complete, ["a"]);
+});

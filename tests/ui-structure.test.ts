@@ -5,9 +5,7 @@ import {
   distance,
   findAtom,
   meanB,
-  nearestAtom,
   parsePdb,
-  residueAtoms,
 } from "../src/ui/structure/pdb.ts";
 import {
   defineStructureSet,
@@ -121,10 +119,6 @@ test("distances come from named atoms and an atom must be named exactly once", (
     /found 0/,
   );
   assert.throws(() => findAtom([...atoms, atoms[3]], w), /found 2/);
-  const near = nearestAtom(findAtom(atoms, w), residueAtoms(atoms, "A", 100));
-  assert.equal(near.atom.atom, "C1");
-  assert.equal(near.distance, 5);
-  assert.throws(() => nearestAtom(atoms[0], []), /Empty atom group/);
   assert.equal(
     meanB(atoms, [
       { chain: "A", resi: 100, atom: "C1" },

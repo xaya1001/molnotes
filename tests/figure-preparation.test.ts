@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { parse } from "yaml";
 import { compileFigure } from "../scripts/figure-scene.ts";
-import { moleculeToolkit } from "../shared/molecule-toolkit.ts";
+import { moleculeToolkit } from "../scripts/molecule-toolkit.ts";
 import { prepareCompound } from "../shared/chemical-library/chemistry.ts";
 import { loadFigureFonts } from "../scripts/figure-fonts.ts";
 import { prepareFigure } from "../src/ui/library/prepare.ts";
@@ -16,7 +16,7 @@ import { figureWorkerPool } from "../scripts/content/figure-worker-pool.ts";
 import { isFigureGeometry } from "../src/ui/library/geometry-contract.ts";
 import { geometrySvg } from "../src/ui/library/geometry-tree.ts";
 import { figureGeometryDiagnostics } from "../src/ui/library/geometry-diagnostics.ts";
-import { walkGeometry } from "../src/ui/library/geometry-walk.ts";
+import { walkGeometry } from "../src/ui/library/geometry-math.ts";
 import {
   inverseMatrix,
   transformBox,

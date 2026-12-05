@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import ReactionStep from "./ReactionStep.vue";
+import ReactionScheme from "./ReactionScheme.vue";
 import MoleculeView from "./MoleculeView.vue";
 import { substituentDisplay } from "../../shared/reaction-scheme.ts";
 import type { SubstrateScope } from "../../shared/reaction-scheme.ts";
@@ -7,7 +7,13 @@ defineProps<{ scope: SubstrateScope }>();
 </script>
 <template>
   <section class="substrate-scope" :aria-label="scope.scheme.title">
-    <ReactionStep :step="scope.scheme" />
+    <ReactionScheme
+      :route="{
+        id: 'reaction',
+        title: scope.scheme.title,
+        steps: [scope.scheme],
+      }"
+    />
     <div class="table-scroll">
       <table>
         <thead>

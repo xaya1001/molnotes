@@ -794,32 +794,6 @@ export function abbreviatedDrawing(
   return { mol: openMolecule(toolkit, block, false), bonds };
 }
 
-/** Align an explicit pair of atom correspondences; the caller persists the resulting coordinates. */
-export function alignCoordinates(
-  coords: Record<string, Point>,
-  reference: Record<string, Point>,
-  pairs: [string, string][],
-): Record<string, Point> {
-  if (pairs.length < 2) throw new Error("Alignment needs two atom pairs");
-  const [a, b] = pairs;
-  const p = coords[a[0]],
-    q = coords[b[0]],
-    r = reference[a[1]],
-    s = reference[b[1]];
-  if (!p || !q || !r || !s) throw new Error("Unknown alignment atom");
-  const angle =
-    Math.atan2(s.y - r.y, s.x - r.x) - Math.atan2(q.y - p.y, q.x - p.x);
-  return Object.fromEntries(
-    Object.entries(coords).map(([id, v]) => [
-      id,
-      {
-        x: r.x + (v.x - p.x) * Math.cos(angle) - (v.y - p.y) * Math.sin(angle),
-        y: r.y + (v.x - p.x) * Math.sin(angle) + (v.y - p.y) * Math.cos(angle),
-      },
-    ]),
-  );
-}
-
 /** Validate chemical anchors at the persisted content boundary. */
 export function validateSceneChemistry(
   toolkit: Toolkit,

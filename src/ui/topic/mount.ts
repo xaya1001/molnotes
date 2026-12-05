@@ -1,18 +1,10 @@
 import { catalogSite, topicBase } from "../catalog.ts";
-import { problemField, topicProblems } from "./problem.ts";
-import { patentRecordFields } from "./patent-records.ts";
 import { defineComponent, h, provide } from "vue";
 import { mountApp } from "../app.ts";
 import { defineTopicContent, type CheckedContent } from "./content.ts";
 import { provideTopic, type TopicExerciseRecords } from "./context.ts";
-import {
-  pathField,
-  exerciseField,
-  matrixField,
-  choiceQuestions,
-} from "./exercise.ts";
+import { topicRecordOptions } from "./record-fields.ts";
 import { createTopicRecords } from "./records.ts";
-import type { RecordFields } from "../../contracts/records.ts";
 import { defineTopicRoutes } from "./routes.ts";
 import TopicApp from "./TopicApp.vue";
 import { openCitation } from "./overlay.ts";
@@ -25,8 +17,8 @@ import type { PageLibrary } from "../../../shared/chemical-library/types.ts";
 export interface TopicOptions {
   library: PageLibrary;
   slug: string;
-  /** The topic's content.json; checked against the shared contract when the topic mounts. */
-  content: object;
+  /** Topic content validated by the content build. */
+  content: CheckedContent;
   /** Directory label of the chapters when the topic has one part. */
   label?: string;
   /** The topic's resolved citations by href. */
@@ -36,27 +28,15 @@ export interface TopicOptions {
 }
 
 /**
- * Mounts a topic under its catalog section from its content.json: it validates
- * the content, opens the browser records, builds the directory and routes,
+ * Mounts a published topic, opens the records, builds the directory and routes,
  * and provides the runtime that `useTopic()` and the shared pages read.
  */
 export async function mountTopic(options: TopicOptions) {
   const { slug } = options;
-  // validateTopicContent (inside defineTopicContent) is the check behind this type.
-  const content = defineTopicContent(options.content as CheckedContent);
-  const extras = {
-    ...patentRecordFields(content),
-    problems: problemField(topicProblems(content)),
-    exercises: exerciseField(content.exercises),
-    matrices: matrixField(content.exercises),
-    ...(content.paths ? { path: pathField(content.paths) } : {}),
-  } as RecordFields<TopicExerciseRecords>;
+  const content = defineTopicContent(options.content);
   const records = createTopicRecords<TopicExerciseRecords>({
     slug,
-    chapterIds: content.chapters.map((chapter) => chapter.id),
-    quiz: choiceQuestions(content.quiz, content.exercises),
-    diagnostic: content.placement ?? content.quiz,
-    extras,
+    ...topicRecordOptions(content, content.exercises),
   });
   await records.ready;
   const { groups, routes } = defineTopicRoutes({

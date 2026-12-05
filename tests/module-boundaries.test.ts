@@ -17,7 +17,7 @@ test("reading and record validation load without browser state or publication co
     registerHooks({
       resolve(specifier, context, next) {
         if (["vue", "@vue", "@rdkit", "markdown-it", "markdown-it-cjk-friendly", "katex", "yaml"].includes(specifier.split("/")[0]) ||
-            ["content-publish.ts", "content-files.ts", "citations.ts", "patent-assets.ts", "notes-index.ts"].includes(specifier.split("/").at(-1)))
+            ["content-publish.ts", "content-files.ts", "citations.ts", "patent-assets.ts", "notes-index.ts", "topic-content.ts", "topic-blocks.ts", "lab-data-validation.ts"].includes(specifier.split("/").at(-1)))
           throw new Error('Reading boundary imported publication or browser dependency: ' + specifier);
         return next(specifier, context);
       },

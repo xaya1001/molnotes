@@ -6,7 +6,7 @@ import { noteMarkdown } from "../../shared/notes-index.ts";
 import { parse as yaml } from "yaml";
 import { readGlossary } from "./content-files.ts";
 import { parseSiteManifest } from "../../shared/site-catalog.ts";
-import { chapterRoutePath, topicBasePath } from "../../shared/topic-content.ts";
+import { chapterRoutePath, topicBasePath } from "../../shared/topic-runtime.ts";
 import { patentRoutePaths } from "../../shared/patent-contract.ts";
 import type { TopicContent } from "../../src/ui/topic/content.ts";
 

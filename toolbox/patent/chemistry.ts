@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { escapeHtml } from "../../shared/markup.ts";
 // Run from the repository root (or a tools directory beneath its dependency tree).
 import { createRequire } from "node:module";
 import fs from "node:fs/promises";
@@ -20,14 +21,7 @@ if (mode === "review") {
     smiles: string;
     name?: string;
   }[] = JSON.parse(inputText);
-  const entities: Record<string, string> = {
-    "&": "&amp;",
-    "<": "&lt;",
-    ">": "&gt;",
-    '"': "&quot;",
-  };
-  const escape = (value: unknown) =>
-    String(value).replace(/[&<>"]/g, (char) => entities[char]);
+  const escape = (value: unknown) => escapeHtml(String(value));
   const cards = data.map((record) => {
     if (!record.image || !record.smiles)
       throw new Error("Review entries require image and smiles");

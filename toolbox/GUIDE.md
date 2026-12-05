@@ -98,7 +98,9 @@
 专题运行时（`src/ui/topic/`，同样经 `@ui` 导入）承载每个专题共有的部分：
 
 - `mountTopic(options)`：专题的唯一入口，见上表；`useTopic()` 在任何专题组件里返回 `{ slug, content, records }`，`useTopic<E>()` 标明专题自有记录字段的类型。
-- `defineTopicContent(raw)`：校验 `content.json` 的共享核心（章节、块、练习、术语、摘录、阅读指引、来源及它们之间的引用；同一校验由内容发布命令在事务内执行），返回带 `chapterById`、`excerptById`、`quizById`、`chapterPath`、`exercises`（练习及作答条件的记录 id）与 `dataOf(值或键)` 的内容，专题自有字段类型保留；章节默认路由为 `/<id>`，`content.json` 的顶层字段 `chapterRoute`（如 `"/chapters/{number}"`，只用 `{id}` 与 `{number}` 占位）可换成专题自己的路径，单章的 `path`（如地图章的 `"/map"`）优先于两者。
+- `defineTopicContent(content)`：为已通过内容发布校验的专题附上 `chapterById`、`excerptById`、`quizById`、`chapterPath`、`exercises` 和 `dataOf(值或键)`。
+  专题自有字段类型保留。
+  章节默认路由为 `/<id>`，顶层 `chapterRoute` 可用 `{id}` 或 `{number}`，单章的 `path` 优先。
 - 学习记录：`mountTopic` 经 API 建立，公共字段 `recent`（最近章节的 `{ chapter, opened }`，时间戳与笔记一致）、`complete`、`bookmarks`、`notes`、`answers`（按练习题 `id`）、`diagnostic`（起点自测，题目取自 `placement`，没有时取 `quiz`）、`exercises`（结构、图上点选、排序与数值的作答）、`matrices`（矩阵已答格）；专题自有字段通过 `records: { 字段: { empty, parse } }` 注入并自行校验。`records` 对象提供 `records`、`storageError`、`toggle`、`retry`。
 - 目录与路由：第一条是专题首页，其后章节按 `parts` 分组（只有一组时用 `label`）；每章由共享章节页按 `blocks` 渲染，首页展示全部章节与来源说明。
 - `ChapterBody`（`id`：章节体，`ChapterBlocks` 按块目录渲染块序列，再接判断练习、原文区、阅读指引、本章来源与 `ChapterRecords`）、`ChapterBlocks`（`chapter`、`blocks`）、`ChapterExercise`（接收一题，按题型展示作答和揭晓状态）、`QuizQuestion`（`id`，`diagnostic` 写入起点自测；默认插槽放题目涉及的结构或图；题目有 `optionExplanations` 时逐项解释）、`ChapterRecords`、`TopicTerm`（正文中的术语，点开术语卡）、`TopicRefs`（句末来源编号，点开来源卡）；专题首页展示 `sourcesIntro`，章末资料来源按该章 `refs` 展示。
@@ -194,7 +196,7 @@ const table = defineDataTable({
   - `presets`：`id`、`label`、`a`、`b`（`{ chain, resi, atom }`，两个原子必须在本条目的坐标子集里，否则加载时报错并指出是哪个预设）、可选 `expect`（页面文字引用的距离，Å）。按钮上的数值由坐标算出，`expect` 只供单测核对。
 - props：`set`（`defineStructureSet` 的返回值）、可选 `ids`（要提供的条目及其顺序，默认全部；多于一个时出页签）。插槽 `readout({ entry, atoms })` 在预设按钮下方，放专题自有读数，例如配体各部分的 B 因子（用 `@ui` 的 `meanB`）。组件没有事件，也不读写浏览器存储。
 - `structure-lab` 是独立的章节内容，预设与距离读数从打开章节起可见。预测题的题面只提供作答所需信息，答案与解释放在题目结果区。
-- 纯逻辑 `pdb.ts`（`parsePdb`、`findAtom`、`distance`、`nearestAtom`、`residueAtoms`、`meanB`）与 `model.ts`（`presetDistances`、`verifyStructure`）不依赖 `@ui`，`node --test` 可直接导入。内容制作时对每个条目运行 `verifyStructure(entry, parsePdb(坐标文本))`：保留的链与范围同声明一致、`hetero` 与配体存在、无氢无水、每个图层与标签选得到原子、每个预设的两个原子各恰好命中一个、`expect` 与坐标算出的距离相差不超过 0.005 Å。
+- 纯逻辑 `pdb.ts`（`parsePdb`、`findAtom`、`distance`、`meanB`）与 `model.ts`（`presetDistances`、`verifyStructure`）不依赖 `@ui`，`node --test` 可直接导入。内容制作时对每个条目运行 `verifyStructure(entry, parsePdb(坐标文本))`：保留的链与范围同声明一致、`hetero` 与配体存在、无氢无水、每个图层与标签选得到原子、每个预设的两个原子各恰好命中一个、`expect` 与坐标算出的距离相差不超过 0.005 Å。
 - 取子集的脚本留在专题：把 `toolbox/structure/extract-subset.ts` 复制到内容工作目录的 `sites/<slug>/tools/` 改写，脚本头记录来源 PDB 号、链、残基、取数日期和完整文件的 SHA-256，输出文件头写 REMARK。坐标文件放在内容目录的 `static/`，随内容快照发布。
 - 只在单个条目内量距。几个结构之间的位移（例如各结构里同一段螺旋的参照原子）要先叠合：专题脚本叠合并把变换后的坐标写进各自的子集（文件头 REMARK 注明），位移用 `pdb.ts` 的函数在专题模型里算，数值在发布前核对。
 

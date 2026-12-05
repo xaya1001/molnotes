@@ -63,7 +63,14 @@ export interface BodyRef {
   url: string;
   key: string;
 }
-export type FieldValue = string | number | string[] | PageRef | BodyRef;
+export function hasBodyText(document: unknown, key: string) {
+  return (
+    isObject(document) &&
+    Object.hasOwn(document, key) &&
+    typeof document[key] === "string"
+  );
+}
+
 export interface CollectionRecord {
   id: RecordId;
   source: string;

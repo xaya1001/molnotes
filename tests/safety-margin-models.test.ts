@@ -2,17 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { safety } from "../src/ui/models/organic-chemistry.ts";
 
-const {
-  safetyWindow,
-  toMicromolar,
-  aucRatio,
-  bazett,
-  meanSem,
-  honigSubjects,
-  honigPrintedMeans,
-} = safety;
-type Period = keyof typeof honigPrintedMeans;
-type Measure = keyof (typeof honigPrintedMeans)[Period];
+const { safetyWindow, toMicromolar, aucRatio } = safety;
 
 test("safety margin compares equivalent molar units and unbound exposure", () => {
   assert.equal(safetyWindow(10, "µM", 100, "nM"), 100);
@@ -38,44 +28,9 @@ test("reversible inhibition respects clearance fraction and no-inhibitor limits"
   assert.throws(() => aucRatio(1, 1, 1.1));
 });
 
-test("Honig Table 2: all 18 printed QTc follow from RR and QT by Bazett to within rounding", () => {
-  assert.equal(honigSubjects.length, 6);
-  let cells = 0;
-  for (const s of honigSubjects)
-    for (const period of ["baseline", "alone", "ketoconazole"] as const) {
-      const { rr, qt, qtc } = s[period];
-      assert.ok(
-        Math.abs(bazett(qt, rr) - qtc) <= 0.55,
-        `subject ${s.subject} ${period}: ${bazett(qt, rr)} vs ${qtc}`,
-      );
-      cells += 1;
-    }
-  assert.equal(cells, 18);
-  assert.throws(() => bazett(0, 800));
-  assert.throws(() => bazett(400, -1));
-});
-
-test("Honig Table 2: the means follow from the rows except the ketoconazole QTc, printed 490±16 against 484.5±14.8", () => {
-  const stat = (period: Period, key: Measure) =>
-    meanSem(honigSubjects.map((s) => s[period][key]));
-  const printed = (period: Period, key: Measure) => {
-    const [mean, sem] = honigPrintedMeans[period][key].split("±").map(Number);
-    return { mean, sem };
-  };
-  for (const period of ["baseline", "alone", "ketoconazole"] as const)
-    for (const key of ["rr", "qt", "qtc"] as const) {
-      const calc = stat(period, key);
-      const text = printed(period, key);
-      const sameMean = Math.abs(calc.mean - text.mean) < 0.5 + 1e-9;
-      if (period === "ketoconazole" && key === "qtc") {
-        assert.ok(!sameMean);
-        assert.equal(calc.mean, 484.5);
-        assert.equal(calc.sem.toFixed(1), "14.8");
-        assert.deepEqual(text, { mean: 490, sem: 16 });
-      } else
-        assert.ok(sameMean, `${period} ${key}: ${calc.mean} vs ${text.mean}`);
-    }
-  // "402±165": the SEM of the single-drug QT cannot be 165 ms; the rows give 15.4.
-  assert.equal(stat("alone", "qt").sem.toFixed(1), "15.4");
-  assert.throws(() => meanSem([1]));
+test("Bazett correction uses the RR interval in seconds", () => {
+  assert.equal(safety.bazett(400, 1000), 400);
+  assert.equal(safety.bazett(400, 250), 800);
+  assert.throws(() => safety.bazett(0, 800));
+  assert.throws(() => safety.bazett(400, -1));
 });

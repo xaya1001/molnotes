@@ -138,3 +138,50 @@ export interface CorrelationData extends DataTableInput {
     cohort: { keys: string[]; description: string };
   };
 }
+
+export interface MeasuredOverlaySeries {
+  kind:
+    | "signal-peak"
+    | "protein-decrease-peak"
+    | "protein-time"
+    | "protein-washout";
+  dataset: string;
+  name: string;
+}
+
+interface OverlayChoice {
+  value: string;
+  label: string;
+  series: MeasuredOverlaySeries[];
+}
+export interface OverlayConfig {
+  label: string;
+  choices: OverlayChoice[];
+}
+export interface OverlayData {
+  overlays: Record<string, OverlayConfig>;
+  [dataset: string]: unknown;
+}
+export interface MeasuredDataset {
+  dose: number[];
+  signal: number[];
+  hours: number[];
+  level: number[];
+  pretreatHours: number;
+  start: number;
+}
+export interface LabData {
+  atp: AtpData;
+  assayPanel: PanelData;
+  elimination: EliminationData;
+  correlation: CorrelationData;
+  atpSelectivity: AtpSelectivityData;
+  radical: RadicalData;
+  hammett: HammettData;
+  "pka-dmso": PkaData;
+  "pka-water": PkaData;
+  chair: ChairData;
+  route: RouteData;
+  concentrationOverlay: OverlayData;
+  timeOverlay: OverlayData;
+}

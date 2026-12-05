@@ -15,11 +15,11 @@ import {
   createFigureScene,
   type FigureStyle,
 } from "../src/ui/library/scene-geometry.ts";
-import { walkGeometry } from "../src/ui/library/geometry-walk.ts";
+import { walkGeometry } from "../src/ui/library/geometry-math.ts";
 import { transformBox, unionBoxes } from "../src/ui/library/geometry-math.ts";
 import { figureLabelLines } from "../src/ui/library/text-runs.ts";
 import { loadFigureFonts } from "./figure-fonts.ts";
-import { moleculeToolkit } from "../shared/molecule-toolkit.ts";
+import { moleculeToolkit } from "./molecule-toolkit.ts";
 
 export interface PanelCell {
   key: string;

@@ -1,8 +1,8 @@
-import { walkGeometry } from "../src/ui/library/geometry-walk.ts";
+import { walkGeometry } from "../src/ui/library/geometry-math.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { parse } from "svg-parser";
-import { moleculeToolkit } from "../shared/molecule-toolkit.ts";
+import { moleculeToolkit } from "../scripts/molecule-toolkit.ts";
 import { loadFigureFonts } from "../scripts/figure-fonts.ts";
 import { shapeFigureText } from "../src/ui/library/font-geometry.ts";
 import {

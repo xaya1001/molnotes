@@ -15,7 +15,7 @@ test("a stopped chemical service rejects its request and the command exits", asy
     await writeFile(interpreter, "#!/bin/sh\nexec 0<&-\nsleep 0.05\nexit 7\n");
     await chmod(interpreter, 0o700);
     const entry = join(root, "request.mjs");
-    const toolkit = new URL("../shared/molecule-toolkit.ts", import.meta.url)
+    const toolkit = new URL("../scripts/molecule-toolkit.ts", import.meta.url)
       .href;
     await writeFile(
       entry,

@@ -6,7 +6,7 @@ import { readFileSync } from "node:fs";
 import { labModels, modelInputs } from "../src/ui/models/catalog.ts";
 import { validateTopicContent } from "../shared/topic-content.ts";
 import { strategyHammett } from "../src/ui/models/organic-chemistry.ts";
-const { bandOf, logRelativeRate, pka, printedSigma, relativeRate, sigma } =
+const { logRelativeRate, pka, printedSigma, relativeRate, sigma } =
   strategyHammett;
 const baseFixture = JSON.parse(
   readFileSync(
@@ -35,21 +35,6 @@ test("Hammett equations retain rounding, zero and finite-number refusal", () => 
     assert.throws(() => relativeRate(v, 0.2));
     assert.throws(() => relativeRate(2, v));
   }
-});
-test("rho bands retain inclusive small and 4.5 large boundaries", () => {
-  for (const [rho, expected] of [
-    [-6, "large-negative"],
-    [-4.5, "large-negative"],
-    [-4.499, "moderate-negative"],
-    [-1, "small"],
-    [0, "small"],
-    [1, "small"],
-    [4.499, "moderate-positive"],
-    [4.5, "large-positive"],
-    [6, "large-positive"],
-  ] satisfies [number, string][])
-    assert.equal(bandOf(rho), expected);
-  assert.throws(() => bandOf(NaN));
 });
 test("sigma exercise uses reference pKa independently of printed values and keeps strict guess tolerance", () => {
   const data = sample(),

@@ -62,6 +62,7 @@ function checkout(sites: Record<string, { order: number; content: unknown }>) {
     slug,
     title: `专题 ${slug}`,
     ...site,
+    content: validateTopicContent(site.content),
   }));
 }
 
