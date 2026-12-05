@@ -1,5 +1,5 @@
 import { putRecords } from "./helpers/records.ts";
-import { test, expect } from "./helpers/test.ts";
+import { test, expect, type Page } from "./helpers/test.ts";
 import { figureViewKey } from "../shared/chemical-library/views.ts";
 import type { PageLibrary } from "../shared/chemical-library/types.ts";
 import { publishedCardPlans } from "../shared/chemical-library/published-card-plans.ts";
@@ -8,6 +8,20 @@ import {
   wideRender,
   wideSvg,
 } from "./helpers/responsive-figure.ts";
+
+async function readToEnd(page: Page) {
+  // The current section is set after the reader restores its scroll position.
+  await expect(
+    page.locator('.section-toc [aria-current="location"]'),
+  ).toHaveCount(1);
+  await page.evaluate(() =>
+    window.scrollTo({
+      top: document.documentElement.scrollHeight,
+      behavior: "instant",
+    }),
+  );
+}
+
 test("read, inspect a term and retain reading state across browser contexts", async ({
   page,
   browser,
@@ -20,7 +34,7 @@ test("read, inspect a term and retain reading state across browser contexts", as
   await page.getByRole("button", { name: "术语：样品" }).click();
   await expect(page.getByText("供观察的对象。", { exact: true })).toBeVisible();
   await page.keyboard.press("Escape");
-  await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+  await readToEnd(page);
   await expect
     .poll(
       async () =>
@@ -432,9 +446,7 @@ test("two notebook tabs preserve opened and read entries for different notes", a
           ]?.opened ?? 0,
       )
       .toBeGreaterThan(0);
-    await page.evaluate(() =>
-      window.scrollTo(0, document.documentElement.scrollHeight),
-    );
+    await readToEnd(page);
     await expect
       .poll(
         async () =>
@@ -443,9 +455,7 @@ test("two notebook tabs preserve opened and read entries for different notes", a
           ]?.read,
       )
       .toBe(true);
-    await other.evaluate(() =>
-      window.scrollTo(0, document.documentElement.scrollHeight),
-    );
+    await readToEnd(other);
     await expect
       .poll(
         async () =>
