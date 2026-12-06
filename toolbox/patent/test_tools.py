@@ -3,6 +3,7 @@ import importlib.util
 import json
 from pathlib import Path
 import subprocess
+import sys
 import tempfile
 import unittest
 import pymupdf as fitz
@@ -55,12 +56,19 @@ class PdfTests(unittest.TestCase):
             self.assertEqual(len(result[0]["sha256"]), 64)
             with self.assertRaises(ValueError):
                 renderer.render(pdf, root / "bad", 72, [{"page": 1, "rect": [-1, 0, 100, 100]}])
-            subprocess.run(["python3", str(ROOT / "index-ocr.py"), str(pdf), str(root / "ocr")], check=True, capture_output=True)
+            subprocess.run(
+                [sys.executable, str(ROOT / "index-ocr.py"), str(pdf), str(root / "ocr")],
+                check=True,
+                capture_output=True,
+            )
             self.assertEqual(len(json.loads((root / "ocr/pages-text.json").read_text())), 2)
             self.assertEqual(json.loads((root / "ocr/paragraphs.json").read_text()), {"0001": 1})
             grid = root / "grid.json"
             grid.write_text(json.dumps([{"id": 1, "field": "grade", "page": 1, "rect": [40, 20, 200, 80]}]))
-            subprocess.run(["python3", str(ROOT / "extract-cells.py"), str(pdf), str(grid), str(root / "cells.csv")], check=True)
+            subprocess.run(
+                [sys.executable, str(ROOT / "extract-cells.py"), str(pdf), str(grid), str(root / "cells.csv")],
+                check=True,
+            )
             self.assertIn("pending", (root / "cells.csv").read_text())
 
 

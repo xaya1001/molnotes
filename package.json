@@ -11,7 +11,7 @@
     "site:new": "node scripts/new-site.ts",
     "patent:inventory": "node scripts/patent-inventory.ts",
     "patent:search": "node scripts/patent-search.ts",
-    "check": "node scripts/check-staged-files.ts --tracked && golar typecheck && node --test tests/*.test.ts",
+    "check": "node scripts/check-staged-files.ts --tracked && golar typecheck && python3 -B -m unittest toolbox/patent/test_tools.py && node --test tests/*.test.ts",
     "build": "vite build",
     "preview": "vite preview",
     "test:e2e": "playwright test",
