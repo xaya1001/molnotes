@@ -7,8 +7,9 @@ import type { TopicContent } from "../src/ui/topic/content.ts";
 import type { Library, Figure } from "../shared/chemical-library/types.ts";
 import { moleculeToolkit } from "../scripts/molecule-toolkit.ts";
 import { prepareCompound } from "../shared/chemical-library/chemistry.ts";
-async function compoundFixture() {
-  return prepareCompound(await moleculeToolkit(), {
+
+test("authoring previews collect and prepare the requested figure views without thumbnails", async () => {
+  const compound = await prepareCompound(await moleculeToolkit(), {
     id: "cmp_example",
     title: "Example",
     smiles: "CCO",
@@ -20,10 +21,6 @@ async function compoundFixture() {
       },
     ],
   });
-}
-
-test("library mechanism previews collect the overview or the explicitly selected frame", async () => {
-  const compound = await compoundFixture();
   const mechanism: Figure = {
     id: "mec_example",
     kind: "figure",
@@ -88,44 +85,56 @@ test("library mechanism previews collect the overview or the explicitly selected
     [undefined, undefined],
   );
   assert.ok(figures[1].where.includes("[second]"));
-  const { prepareFigureViews } =
-    await import("../scripts/content/figure-build.ts");
-  const overview = { ref: mechanism.id };
-  const frame = { ref: mechanism.id, frame: "second" };
-  const { renders } = await prepareFigureViews(library, [overview, frame], ".");
-  const plans = renders[figureViewKey(overview)].cardPlans;
-  assert.ok(plans?.length);
-  assert.ok(plans.every(({ width, rows }) => width > 0 && rows > 0));
-  assert.equal(renders[figureViewKey(frame)].cardPlans, undefined);
   topic.chapters[0].blocks = [
     { type: "figure-ref", ref: mechanism.id, frame: "missing" },
   ];
-  const invalid: string[] = [];
-  assert.deepEqual(topicFigures(topic, "example", invalid, library), []);
-  assert.match(invalid[0], /unknown graph view/);
-});
+  const invalidViewErrors: string[] = [];
+  assert.deepEqual(
+    topicFigures(topic, "example", invalidViewErrors, library),
+    [],
+  );
+  assert.match(invalidViewErrors[0], /unknown graph view/);
 
-test("authoring preview prepares only requested views and returns SVG assets without thumbnails", async () => {
   const { prepareFigureViews } =
     await import("../scripts/content/figure-build.ts");
-  const compound = await compoundFixture();
-  const invalid = {
+  const unusedCompound = {
     ...compound,
     id: "cmp_unused",
     smiles: "invalid",
     layout: { coords: {} },
   };
-  const result = await prepareFigureViews(
-    { [compound.id]: compound, [invalid.id]: invalid },
+  const overview = { ref: mechanism.id };
+  const frame = { ref: mechanism.id, frame: "second" };
+  const compoundRef = { ref: compound.id };
+  const { renders, assets } = await prepareFigureViews(
+    { ...library, [unusedCompound.id]: unusedCompound },
     [
-      { ref: compound.id, caption: "First" },
-      { ref: compound.id, caption: "Second" },
+      overview,
+      frame,
+      { ...compoundRef, caption: "First" },
+      { ...compoundRef, caption: "Second" },
     ],
     ".",
   );
-  assert.equal(Object.keys(result.renders).length, 1);
-  assert.equal(result.assets.length, 1);
-  assert.equal(result.assets[0].content_type, "image/svg+xml");
-  assert.match(result.assets[0].bytes.toString(), /<svg/);
-  assert.deepEqual(Object.values(result.renders)[0].diagnostics, []);
+  const overviewKey = figureViewKey(overview);
+  const frameKey = figureViewKey(frame);
+  const compoundKey = figureViewKey(compoundRef);
+  assert.deepEqual(
+    new Set(Object.keys(renders)),
+    new Set([overviewKey, frameKey, compoundKey]),
+  );
+  const plans = renders[overviewKey].cardPlans;
+  assert.ok(plans?.length);
+  assert.ok(plans.every(({ width, rows }) => width > 0 && rows > 0));
+  assert.equal(renders[frameKey].cardPlans, undefined);
+  assert.deepEqual(renders[compoundKey].diagnostics, []);
+  const renderPaths = new Set(Object.values(renders).map(({ asset }) => asset));
+  assert.deepEqual(
+    assets.map(({ path }) => `/library/${path}`).sort(),
+    [...renderPaths].sort(),
+  );
+  for (const asset of assets) {
+    assert.equal(asset.content_type, "image/svg+xml");
+    assert.match(asset.bytes.toString(), /<svg/);
+  }
 });

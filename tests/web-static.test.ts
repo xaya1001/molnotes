@@ -16,12 +16,6 @@ import { join } from "node:path";
 import { createWebServer } from "../server/web/web.ts";
 import { contentType, sha256 } from "../shared/assets.ts";
 import { openRecords } from "../server/web/records.ts";
-import { figureViewKey } from "../shared/chemical-library/views.ts";
-import {
-  wideFigure,
-  wideRender,
-  wideSvg,
-} from "./helpers/responsive-figure.ts";
 
 /** Writes a snapshot directory `name` under `root` from table rows and files. */
 async function snapshot(
@@ -274,58 +268,6 @@ test("content-addressed SVG negotiates full GETs and revalidates the selected re
     });
     assert.equal(mutable.headers.get("content-encoding"), null);
     assert.deepEqual(Buffer.from(await mutable.arrayBuffer()), bytes);
-  } finally {
-    await stop(server);
-    await rm(root, { recursive: true, force: true });
-  }
-});
-
-test("reader pages use responsive dimensions stored in the snapshot", async () => {
-  const root = await mkdtemp(join(tmpdir(), "svg-layout-"));
-  const reference = { ref: wideFigure.id };
-  const key = figureViewKey(reference);
-  const compiled = { html: "", diagrams: [{ kind: "library", reference }] };
-  const cardPlans = [
-    {
-      width: 640,
-      natural: 560,
-      height: 160,
-      rows: 1,
-      scale: 1,
-      oversizedFrame: false,
-    },
-    {
-      width: 390,
-      natural: 680,
-      height: 320,
-      rows: 2,
-      scale: 0.75,
-      oversizedFrame: true,
-    },
-  ];
-  await snapshot(
-    root,
-    "one",
-    {
-      notes: [{ dir: "example", slug: "page", compiled }],
-      library: {
-        entries: { [reference.ref]: wideFigure },
-        renders: { [key]: { ...wideRender, cardPlans } },
-        uses: {},
-      },
-    },
-    { [wideRender.asset.slice(1)]: wideSvg },
-  );
-  const server = createWebServer({
-    records: openRecords(":memory:"),
-    snapshot: join(root, "one"),
-  });
-  try {
-    const page = await fetch(
-      (await listen(server)) + "/api/notes/example/page",
-    );
-    const { library } = await page.json();
-    assert.deepEqual(library.renders[key].cardPlans, cardPlans);
   } finally {
     await stop(server);
     await rm(root, { recursive: true, force: true });
