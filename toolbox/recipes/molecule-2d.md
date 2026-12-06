@@ -1,12 +1,19 @@
 # 二维分子结构
 
-正式内容先核对结构，再把原始 SMILES 交给 `@ui` 的结构组件。记录 PubChem CID / ChEMBL ID、原始 SMILES、立体化学与核对日期；中间体同时记录可追溯的化学名称及原始 Scheme 页码。图像用于核对，不从无法辨认的键线猜 SMILES。专利原图继续作为证据。
+正式内容先核对结构，再把原始 SMILES 交给 `MoleculeView`。
+记录 PubChem CID / ChEMBL ID、原始 SMILES、立体化学与核对日期，中间体同时记录可追溯的化学名称及原始 Scheme 页码。
+图像用于核对，不从无法辨认的键线猜 SMILES。
+专利原图继续作为证据。
 
 ## 分子、性质与选择
 
 `MoleculeView` 接收 `name`、`smiles`。`highlightAtoms` / `highlightBonds` 为零基索引数组，`labels` 为 `{ [atomIndex]: text }`。索引是传入 SMILES 的 RDKit 解析顺序；不要换用规范化 SMILES 后复用旧索引。`selectable="atoms"` 或 `"bonds"` 开启点选，`v-model:selected` 双向绑定索引数组，`disabled` 锁定选择。鼠标、Tab、Enter 与空格均可操作，选中圈/键和文字读数同步呈现。
 
-结构使用 RDKit `fixedBondLength: 28` 与统一 600 × 360 绘图坐标，避免小分子自动撑满画布；超出画布的结构由 RDKit 缩小。SVG 的 viewBox 按结构、标记与箭头的实际包围盒加 12 单位边距裁剪，显示宽度按裁剪宽度 / 600 同步缩小，去除空白而不放大小分子。同宽容器内键长一致。未开启 `selectable` 时，`selected` 以外层虚线圈保留预测位置，`highlightAtoms` 以实线圈表示核对位点；图例放在结构外，重合时两圈均可见。
+`src/ui/chemistry/drawing.ts` 使用 ACS 绘图单位，将 RDKit 的 `fixedBondLength` 和 `scalingFactor` 设为 `14.4 / 1.5`，并按分子坐标动态计算画布宽高。
+`src/ui/MoleculeView.vue` 按实际包围盒裁剪 SVG `viewBox`，独立结构留 12 单位边距，同组结构留 4 单位。
+显示宽度为裁剪宽度乘以 `moleculeScreenScale`（`28 / 14.4`）及组件的 `scale`，同一缩放下键长一致。
+未开启 `selectable` 时，`selected` 以外层虚线圈保留预测位置，`highlightAtoms` 以实线圈表示核对位点。
+图例放在结构外，重合时两圈均可见。
 
 ```vue
 <MoleculeView
@@ -15,15 +22,21 @@
   selectable="atoms"
   v-model:selected="selected"
 />
-<MolecularProperties smiles="CCO" />
 ```
 
-`MolecularProperties` 根据同一个 SMILES 显示平均分子量（g·mol⁻¹）、Wildman–Crippen cLogP、Ertl TPSA（Å²）、NumHBD、NumHBA 与 NumRotatableBonds，并标计算方法。这些是给定结构的计算值，不能当成实测 logD、pH 下的分布或代谢预测。`SubstituentExplorer` 接收 `site` 与 `variants: { name, smiles }[]`，只切换作者核对过的完整结构和性质，不提供结构编辑器。
+本节的分子组件中，`@ui` 仅公开导出 `MoleculeView`。
+`MolecularProperties`、`SubstituentExplorer` 与 `SubstrateScope` 由 `src/ui/topic/ChapterBlocks.vue` 分别通过 `properties`、`substituents`、`substrate-scope` 块渲染。
+
+`properties` 根据同一个 SMILES 显示平均分子量（g·mol⁻¹）、Wildman–Crippen cLogP、Ertl TPSA（Å²）、NumHBD、NumHBA 与 NumRotatableBonds，并标计算方法。
+这些是给定结构的计算值，不能当成实测 logD、pH 下的分布或代谢预测。
+`substituents` 接收 `site` 与 `variants: { name, smiles }[]`，在作者核对过的完整结构和性质之间切换。
 
 ## 反应与机理
 
-- `ReactionStep` renders one complete journal-style step. Its compounds require `{ name, smiles, number }`; `reagents` and `conditions` are arrays of source-ordered lines, with optional `yield` last below the arrow. Numbering belongs to content.
-- `SubstrateScope` takes a generic step, R columns, source reading columns and numbered rows with verified products. Publication checks each product against the template after R substitution. See [the content contract](../../docs/content.md#substrate-scope) and `tests/fixtures/content/sites/minimal/content.json` for the full data shape.
+- 单步反应、合成路线和机理通过 `figure-ref` 引用图库中的图。
+- `substrate-scope` 块接收通式方案、R 列、原文读数列和带已核实产物的编号行。
+  发布时按 R 基团代入后的通式校验各行产物。
+  完整字段见 [内容契约](../../docs/content.md#substrate-scope) 和 `tests/fixtures/content/sites/minimal/content.json`。
 
 ## 先预测再揭晓
 
@@ -37,7 +50,11 @@
 
 ## 加载与边界
 
-运行时精确锁定 `@rdkit/rdkit@2026.3.6`（BSD-3-Clause）。挂载分子或性质组件后，才动态导入加载器并请求同域 JS/WASM 资源；不使用 CDN。计算后立即释放 RDKit 分子句柄。加载或解析失败保留 SMILES 和原因，结构组件提供重试。普通 SMILES 不能表达阻转异构体的轴构型，这类分子须保留原图与说明。
+运行时使用 `package.json` 锁定的 `@rdkit/rdkit` 2026.9.3（BSD-3-Clause）。
+挂载分子或性质组件后，才动态导入加载器并请求同域 JS/WASM 资源。
+计算后立即释放 RDKit 分子句柄。
+加载或解析失败保留 SMILES 和原因，结构组件提供重试。
+普通 SMILES 不能表达阻转异构体的轴构型，这类分子须保留原图与说明。
 
 不需要运行时交互的固定插图可使用 `toolbox/molecule-2d/render.py`：按其 `requirements.txt` 安装 Python RDKit，传 `--smiles` 与 `--output` 生成 SVG。实时高亮、原子选择和性质计算使用上述组件。
 结构选择与分子绘制的中性样本见 `tests/fixtures/content/sites/instruments/content.json`。

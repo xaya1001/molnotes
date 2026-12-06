@@ -19,7 +19,8 @@
 
 笔记放在 `notes/<目录>/<篇名>.md`；目录和篇名用小写字母、数字与单个连字符。
 目录的 `directory.json` 写成 `{"title":"观察笔记","intro":"比较给定的样本。","order":1}`。
-每篇 front matter 必填 `title`、`summary`、`date`、`order`；可加 `updated` 日期，日期写真实的 `YYYY-MM-DD`。
+每篇 front matter 仅允许且必填 `title`、`summary`、`date`、`order`，日期写真实的 `YYYY-MM-DD`。
+写入 `updated` 会使内容构建失败，发布流程从 Git 提交历史计算更新日期。
 正文从 `##` 开始，`##`、`###` 生成小节目录，`## 资料来源` 默认收起。
 
 ```markdown
@@ -94,6 +95,7 @@ events:
 `side` 可省略：节点未显式标记侧出口、且恰有一条出边继续到非叶子时，其余单入边叶子自动作为侧出口。
 多层分支在窄屏按大纲缩进排列，同一分支里的连续步骤保持同一缩进。
 
+<!-- prettier-ignore -->
 ```flow
 caption: 样本记录流程
 nodes:
@@ -104,6 +106,7 @@ edges:
   - start > compare > finish
 ```
 
+<!-- prettier-ignore -->
 ```flow
 caption: 样本分类流程
 nodes:

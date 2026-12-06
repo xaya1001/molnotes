@@ -416,7 +416,11 @@ explanation: 两个加一个是三个。
 附带条目的格式与 `glossary.json` 相同，校验时临时参与该篇术语解析，不写回文件。
 稀疏检出时从 Git HEAD 读取未检出的笔记和链接目标，无需整站可构建；完整 `glossary.json` 与该篇使用的素材仍须可读。
 
-`npm run content -- build <输出目录>` 读取内容目录里的全部单元、`sources.json` 与 `glossary.json`，校验、解析引用并编译，把结果写成快照：`snapshot.json`（`format: 1`、`commit`、`builtAt`，以及 `topics`、`directories`、`notes`、`glossary`、`registry`、`assets`）和 `files/<单元>/<路径>`（内容资源原样复制，被引页渲染在 `<单元>/cited/`）。输出目录不能已存在；任何校验失败都不写出。`build` 不检查提交，`commit` 为 `null`。
+`npm run content -- build <输出目录>` 读取内容目录里的全部单元、`sources.json` 与 `glossary.json`，校验、解析引用并编译，把结果写成快照。
+`snapshot.json` 包含 `format: 1`、`commit`、`builtAt` 及 `topics`、`directories`、`notes`、`glossary`、`registry`、`assets` 和可选的 `library`（图库条目及渲染元数据）。
+内容资源原样复制到 `files/<单元>/<路径>`，被引页渲染在 `<单元>/cited/`。
+输出目录不能已存在，任何校验失败都不写出。
+`build` 不检查提交，`commit` 为 `null`。
 
 `npm run content -- publish` 要求内容目录在 HEAD 下没有未提交、未跟踪或被忽略的文件（构建前后各查一次），把 HEAD 的内容构建到 `MOLNOTES_CONTENT_RELEASES` 指定的发布根下的 `<提交号>-<构建时间>/`（构建时间为 UTC，如 `20261027T012345678Z`，每次构建一个新目录）。
 暂存时按内容哈希复用上一快照中仍可用的资产，复用文件以硬链接保留。
@@ -519,7 +523,8 @@ assay、procedure、step、route、合并收率和 analysis 的全局证据必�
 A `panels` block (or Markdown fence) has `mode: compare|steps`, optional `caption`, and 2–12 `items`.
 Each item requires `title`, `text` (empty when no explanation is needed), and exactly one of a library `ref` or an inline `flow` without steps.
 Library items accept the `variant`, `frame`, `numbers` and `focus` fields of `figure-ref`.
-Compare panels fit three, two or one columns according to their readable image widths; four items use two columns.
+Compare panels choose their column count from the available width, a 200 px minimum track size, and the published minimum readable scale, then balance items across rows.
+On desktop the grid expands to the `wide` width when it can fit more columns, increase the image scale, or relieve overflow at the current scale.
 Steps panels group consecutive items with the same `ref` and `frame`, draw that image once, and keep every numbered explanation.
 A group places its image beside the explanations when the image fits half the available width, otherwise above them.
 Images use the shared figure frame and image viewer; chemical drawings keep their readable scale and local scrolling.
@@ -562,7 +567,10 @@ Run `npm run figure:compare -- compare --before <observations.json> --after <obs
 
 The reader mounts each published view's SVG and reads its saved diagnostics. A named view, local numbering and focus select the corresponding saved drawing.
 Connected comparison and transformation graphs include precomputed reading-width, wide and phone layouts.
-The site selects the layout for the available space and keeps the published readability floor for other chemical drawings. Table cells crop outer whitespace from the same SVG, share a fitting scale within each table, retain every drawing's published readability floor, and open the full view. Chemical geometry is prepared in Node during publication or authoring preview. `content:preview` prepares only the selected unit's referenced views and serves them with the preview, without publishing or making library thumbnails.
+The site selects the layout for the available space and keeps the published readability floor for other chemical drawings.
+Table cells crop outer whitespace from the same SVG, share a fitting scale within each table, retain every drawing's published readability floor, and open the full view.
+Chemical geometry is prepared in Node during publication or authoring preview.
+`content:preview` prepares only the selected unit's referenced views and serves them locally.
 
 The content root owns `library/compounds/`, `library/figures/`, `library/images/` and `library/conformations/`. Each JSON or YAML (`.yaml` / `.yml`) file is named after its permanent ID (`cmp_…`, `rxn_…`, `rte_…`, `mec_…`, `img_…`, `cnf_…`). Entries contain `kind`, `id`, `title` and `sources: [{source, locator, note?}]`. The source ID refers to `sources.json`. If external provenance is unverified, use the reserved `source: "unknown"`, a precise original content location and a required `note` explaining what remains unverified; do not invent a registered source. Image bytes live in `library/assets/<sha256>.<extension>`; the content build verifies their hashes. `/library/` shows the complete inventory, previews, layout checks and reverse references.
 
@@ -580,7 +588,15 @@ caption: Example transformation
 
 References accept only `ref`, `variant`, `frame`, `numbers`, `focus`, `caption`, image-only accessible `alt`, and image-only `presentation`; the block also accepts its standard `type` and `id`. Molecular facts, coordinates, reagents and conditions belong to entries. `numbers` keys name placements (`compound` for a standalone structure, `arrow/participant` in a transformation, and `state/placement` in an overview with multiple panels). A reference cannot change the chemical graph. Missing entries, placements, variants, atoms and views fail the build.
 
-Compounds store mapped `smiles`, the unmapped canonical isomeric `graph` signature, persistent `atomIds` of the form `a<map number>`, and `layout`. The IDs are checked against the explicit SMILES atom maps. `layout.coords` maps every ID to `{x,y}` in bond units, with positive y downward; `pins` replaces individual positions, `labels` offsets atom labels, `abbreviations` selects shared whitelist groups, and `stereoAnnotations` opts into configuration labels. `variants` stores named layouts. Rotation and mirrored placement regenerate wedges from the same chemical graph. `--prepare` imports a verified 2D molfile and rejects differing connectivity or stereochemistry. Template compounds declare `template: [{atom,label,allowed,description}]`; allowed substituent entries declare one terminal dummy `attachment` ID. Instantiation joins only the selected permitted attachments.
+Compounds store mapped `smiles`, the unmapped canonical isomeric `graph` signature, persistent `atomIds` of the form `a<map number>`, and `layout`.
+The IDs are checked against the explicit SMILES atom maps.
+`layout.coords` maps every ID to `{x,y}` in bond units, with positive y downward.
+Use `pins` to replace individual positions, `labels` to offset atom labels, `abbreviations` to select shared whitelist groups, and `stereoAnnotations` to show configuration labels.
+`variants` stores named layouts.
+Rotation and mirrored placement regenerate wedges from the same chemical graph.
+`--prepare` imports a verified 2D molfile and rejects differing connectivity or stereochemistry.
+Template compounds declare `template: [{atom,label,allowed,description}]`, and allowed substituent entries declare one terminal dummy `attachment` ID.
+The library validates these declarations and their dependencies.
 
 A variant can expose additional ordinary hydrogens with `explicitHydrogens: {hydrogenAtomId: parentAtomId}` and mapped `inputSmiles` retaining all base atom IDs.
 Its coordinates cover both the base atoms and these hydrogens; electron arrows and focus can reference the hydrogen IDs in that variant.
@@ -616,10 +632,10 @@ Inside a single selected state or group, atom and placement keys are local.
 
 Publication prepares chemical geometry in two Node worker threads and runs the existing diagnostics on that geometry at the desktop proof scale.
 The input cache includes recursive entry dependencies, SVG-affecting reference fields (`ref`, `variant`, `frame`, `numbers` and `focus`), preparation sources, chemical style values, pinned font bytes and the locked rendering dependency closure.
-A preparation change recomputes geometry; identical geometry reuses its cached diagnostic result and thumbnail.
-Diagnostic sources have a separate version, so a diagnostic change rechecks cached geometry while retaining thumbnails.
+The cache stores input records in `inputs/`, diagnostic results in `proofs/`, and SVGs and geometry data in `data/`.
+A preparation change recomputes geometry, and identical geometry reuses its cached diagnostic result.
+Diagnostic sources have a separate version, so a diagnostic change rechecks cached geometry.
 Missing or damaged cache records are recomputed.
-Browser pages are opened only for missing thumbnails and image screenshots, and restart after bounded batches.
 All views finish before failures are reported together; successful views remain cached when another view fails.
 Chemical, reference and asset validation runs on every build.
 Geometry diagnostics remain available on published renders; only failures to prepare or render a view stop publication.

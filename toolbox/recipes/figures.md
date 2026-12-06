@@ -173,13 +173,16 @@ edges:
 
 ### 汇合
 
+<!-- prettier-ignore -->
 ```flow
-caption: 三个条件指向同一个结果;
-nodes: -{ id: a, tag: 条件一, text: "审评接轨\n数据可以出去" } -
-  { id: b, tag: 条件二, text: "融资放开\n有钱做管线" } -
-  { id: c, tag: 条件三, text: "国内价格被压低", tone: accent } -
-  { id: goal, text: "出海\n把分子授权出去" };
-edges: -{ from: [a, b, c], to: goal };
+caption: 三个条件指向同一个结果
+nodes:
+  - { id: a, tag: 条件一, text: "样本已登记\n编号可追溯" }
+  - { id: b, tag: 条件二, text: "测量已完成\n读数已记录" }
+  - { id: c, tag: 条件三, text: "对照有效", tone: accent }
+  - { id: goal, text: "汇总结果\n保存核对记录" }
+edges:
+  - { from: [a, b, c], to: goal }
 ```
 
 几条边汇合时不带文字；要给每条箭头写字，就一条边写一个 `from`，各带 `text`。
