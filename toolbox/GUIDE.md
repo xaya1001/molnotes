@@ -6,7 +6,14 @@
 
 `npm run site:new -- <slug> "<title>" "<description>" <group>` 在 `MOLNOTES_CONTENT_DIR` 生成专题。`site.json` 提供标题、简介、排序、分组 `group`（取值见 [内容手册](../docs/content.md)）与可选的 `label`；根层 `content.json` 提供章节（含各章用到的全站术语名 `terms`）、预测、练习、来源与块序列；`static/` 存放资源。提交后用 `npm run content -- publish` 发布；契约见 [内容手册](../docs/content.md)。
 
-专题只提供数据，所有交互由共享层渲染。一章是一个块序列，作者决定讲什么、先预测什么、拿哪些证据、按什么顺序；每种块对应共享层的一个组件和一份由 `shared/topic-content.ts` 在发布与挂载时校验的字段契约。正文、图表与实验从打开章节起可见。每道练习有显式 `id`，作答后显示自己的答案与解释。章末的判断练习、原文区、阅读指引、本章来源与记录由章节体自动接在块序列后，块里已显示的题与摘录不重复。大数据（机理帧、路线步骤、表行、曲线点）放在顶层 `data` 里按键命名，块以字符串引用。需要宽屏的章节设置 `layout: "wide"`。
+专题只提供数据，所有交互由共享层渲染。
+一章是一个块序列，作者决定讲什么、先预测什么、拿哪些证据、按什么顺序。
+每种块对应共享层的一个组件，`shared/topic-content.ts` 在内容构建与发布时校验字段契约与交叉引用。
+正文、图表与实验从打开章节起可见。
+每道练习有显式 `id`，作答后显示自己的答案与解释。
+章末的判断练习、原文区、阅读指引、本章来源与记录由章节体自动接在块序列后，块里已显示的题与摘录不重复。
+大数据（机理帧、路线步骤、表行、曲线点）放在顶层 `data` 里按键命名，块以字符串引用。
+需要宽屏的章节设置 `layout: "wide"`。
 
 块目录：
 
@@ -17,14 +24,14 @@
 | `callout`                                  | `text`，可选 `tone`（`note`、`caution`、`evidence`）、`link: { to, text }`                                                                                                                                                                                                                                                           | 提示块                                                                                                   |
 | `list`                                     | `items[]`，可选 `ordered`                                                                                                                                                                                                                                                                                                            | 列表                                                                                                     |
 | `formula`                                  | `tex`，可选 `caption`                                                                                                                                                                                                                                                                                                                | KaTeX 公式                                                                                               |
-| `figure-ref`                               | `ref`，可选 `variant`、`frame`、`numbers`、`focus`、`caption`                                                                                                                                                                                                                                                                        | 引用集中图库中的结构、反应、路线、静态机理或图片；契约见 `docs/content.md`                               |
+| `figure-ref`                               | `ref`，可选 `variant`、`frame`、`numbers`、`focus`、`caption`，图片还可用 `alt`、`presentation`                                                                                                                                                                                                                                      | 引用集中图库中的结构、反应、路线、静态机理或图片；契约见 `docs/content.md`                               |
 | `molecule`                                 | `name`、`smiles`，可选 `highlightAtoms`、`highlightBonds`、`labels`、`caption`                                                                                                                                                                                                                                                       | 单个结构（`MoleculeView`）                                                                               |
 | `molecules`                                | `items[]`（或 `data` 键），可选 `caption`                                                                                                                                                                                                                                                                                            | 并排结构                                                                                                 |
 | `molecule-compare`                         | `items[]`（`name`、`smiles`，可选 `highlightAtoms`、`caption`；或 `data` 键），可选 `left`、`right`（初始两侧的 `name`）、`highlightLabel`                                                                                                                                                                                           | 左右各一个下拉选分子并排显示，一个复选框开关高亮原子                                                     |
 | `properties`                               | `name`、`smiles`                                                                                                                                                                                                                                                                                                                     | 结构加计算性质（`MolecularProperties`）                                                                  |
 | `substituents`                             | `site`、`variants[]`（或 `data` 键）                                                                                                                                                                                                                                                                                                 | 取代基切换与性质（`SubstituentExplorer`）                                                                |
 | `substrate-scope`                          | `scope`（通式方案、R 列、读数列、编号行与实际产物；支持 `data` 键）                                                                                                                                                                                                                                                                  | 通式与底物范围表，行产物可展开，发布校验代入结构                                                         |
-| `table`                                    | `caption`、`columns[]`、`rows[][]`（或 `data` 键；单元格是文字或 `{ text, href }` 链接），可选 `note`、`rowHeader`（首列为行头；单元格文字里的 `[1,2]` 成为来源按钮）                                                                                                                                                                | 三线表                                                                                                   |
+| `table`                                    | `caption`、`columns[]`、`rows[][]`（或 `data` 键），可选 `note`、`rowHeader`（首列为行头）、`spans`（跨列表头）。单元格支持文字、`{text,href}` 链接和结构 `{ref, variant?}` / `{smiles}`，文字里的 `[1,2]` 成为来源按钮                                                                                                              | 三线表                                                                                                   |
 | `spectrum`                                 | `molecule`、`peaks[]`（`id`、`ppm`、`hydrogens`、`multiplicity`、`j?`、`atoms[]`、`assignment`，或 `data` 键），可选 `caption`、`assignAfter`（预测 id）                                                                                                                                                                             | 点峰行读位移、积分与裂分；`assignAfter` 的预测提交后联动高亮原子并显示归属                               |
 | `data-table`                               | `table`（`defineDataTable` 的输入，或 `data` 键）、`title`、`label`，可选 `noun`、`idLabel`、`missing`、`defaultX`、`defaultY`                                                                                                                                                                                                       | 可排序、可画散点的数值表（`DataScatterExplorer`）                                                        |
 | `structure-lab`                            | `set`（`defineStructureSet` 的输入，或 `data` 键；坐标文件放 `static/`），可选 `ids`                                                                                                                                                                                                                                                 | 3D 结构与距离测量（`StructureLab`）                                                                      |
@@ -97,11 +104,14 @@
 
 专题运行时（`src/ui/topic/`，同样经 `@ui` 导入）承载每个专题共有的部分：
 
-- `mountTopic(options)`：专题的唯一入口，见上表；`useTopic()` 在任何专题组件里返回 `{ slug, content, records }`，`useTopic<E>()` 标明专题自有记录字段的类型。
+- `mountTopic(options)`消费已通过构建校验的快照数据。
+  `useTopic()` 在专题组件里返回 `{ slug, content, records }`，`useTopic<E>()` 标明记录字段的类型。
 - `defineTopicContent(content)`：为已通过内容发布校验的专题附上 `chapterById`、`excerptById`、`quizById`、`chapterPath`、`exercises` 和 `dataOf(值或键)`。
   专题自有字段类型保留。
   章节默认路由为 `/<id>`，顶层 `chapterRoute` 可用 `{id}` 或 `{number}`，单章的 `path` 优先。
-- 学习记录：`mountTopic` 经 API 建立，公共字段 `recent`（最近章节的 `{ chapter, opened }`，时间戳与笔记一致）、`complete`、`bookmarks`、`notes`、`answers`（按练习题 `id`）、`diagnostic`（起点自测，题目取自 `placement`，没有时取 `quiz`）、`exercises`（结构、图上点选、排序与数值的作答）、`matrices`（矩阵已答格）；专题自有字段通过 `records: { 字段: { empty, parse } }` 注入并自行校验。`records` 对象提供 `records`、`storageError`、`toggle`、`retry`。
+- 学习记录：`mountTopic` 经 API 建立，公共字段 `recent`（最近章节的 `{ chapter, opened }`，时间戳与笔记一致）、`complete`、`bookmarks`、`notes`、`answers`（按练习题 `id`）、`diagnostic`（起点自测，题目取自 `placement`，没有时取 `quiz`）、`exercises`（结构、图上点选、排序与数值的作答）、`matrices`（矩阵已答格）。
+  `src/ui/topic/record-fields.ts` 的 `topicRecordOptions` 按专题数据为 `mountTopic` 自动配置题目、练习和矩阵记录，并在适用时注册 `path`、专利 `pins` 与 `recordNotes`。
+  `records` 对象提供 `records`、`storageError`、`toggle`、`retry`。
 - 目录与路由：第一条是专题首页，其后章节按 `parts` 分组（只有一组时用 `label`）；每章由共享章节页按 `blocks` 渲染，首页展示全部章节与来源说明。
 - `ChapterBody`（`id`：章节体，`ChapterBlocks` 按块目录渲染块序列，再接判断练习、原文区、阅读指引、本章来源与 `ChapterRecords`）、`ChapterBlocks`（`chapter`、`blocks`）、`ChapterExercise`（接收一题，按题型展示作答和揭晓状态）、`QuizQuestion`（`id`，`diagnostic` 写入起点自测；默认插槽放题目涉及的结构或图；题目有 `optionExplanations` 时逐项解释）、`ChapterRecords`、`TopicTerm`（正文中的术语，点开术语卡）、`TopicRefs`（句末来源编号，点开来源卡）；专题首页展示 `sourcesIntro`，章末资料来源按该章 `refs` 展示。
 
@@ -214,21 +224,21 @@ const table = defineDataTable({
 中性专题使用内联集合，坐标文件在 `tests/fixtures/content/sites/instruments/static/sample.pdb`。
 正文、提示、图表与实验由块目录组合。
 
-科学计算、单位和输入边界由 `src/ui/models/` 的共享模型与内联样本单测负责；专题提供模型参数、数据和证据解释。新增交互先确认两个真实用例，再扩共享块目录。API 记录校验与写入失败反馈由 `createTopicRecords` 统一处理。
+科学计算、单位和输入边界由 `src/ui/models/` 的共享模型与内联样本单测负责；专题提供模型参数、数据和证据解释。新增交互先确认两个真实用例，再扩共享块目录。API 记录校验与写入失败反馈由 `src/ui/topic/records.ts` 的 `createTopicRecords` 统一处理。
 
 ## 制作工具
 
-| 任务               | 使用入口                                                                     | 页面产物                     |
-| ------------------ | ---------------------------------------------------------------------------- | ---------------------------- |
-| 创建独立专题       | `npm run site:new -- <slug> "<title>" "<description>" <group>`               | 内容工作目录中的专题单元     |
-| 图片查看           | `UiFigure`                                                                   | 带图注的可放大本地素材       |
-| 组合图示           | `src/ui/PanelsFigure.vue`、`FlowFigure` 与 `StepDescriptions`                | 静态分格与图内编号说明       |
-| 定量曲线           | `LineChart`                                                                  | 页面公式生成的数据与可读图表 |
-| 数学与化学式       | `Formula`，按需启用 mhchem                                                   | 公式及文字解释               |
-| 二维分子结构       | [二维结构 recipe](recipes/molecule-2d.md) 与 `toolbox/molecule-2d/render.py` | 来源可核对的 SVG             |
-| 蛋白或配体三维结构 | [三维结构 recipe](recipes/protein-3d.md)，`StructureLab`（量距）、旋转与缩放 | 按需加载的结构查看器         |
-| 资料书架查询       | `python3 -I scripts/material.py`                                             | 原文页图、章节文字与引用渲染 |
-| 文字自检           | `node scripts/prose-check.ts [slug]` / `notes/<目录>[/<篇名>.md]`            | 长句与伪公式建议清单         |
+| 任务               | 使用入口                                                                                     | 页面产物                     |
+| ------------------ | -------------------------------------------------------------------------------------------- | ---------------------------- |
+| 创建独立专题       | `npm run site:new -- <slug> "<title>" "<description>" <group>`                               | 内容工作目录中的专题单元     |
+| 图片查看           | `UiFigure`                                                                                   | 带图注的可放大本地素材       |
+| 组合图示           | `src/ui/PanelsFigure.vue`、`src/ui/diagrams/FlowFigure.vue` 与 `src/ui/StepDescriptions.vue` | 静态分格与图内编号说明       |
+| 定量曲线           | `LineChart`                                                                                  | 页面公式生成的数据与可读图表 |
+| 数学与化学式       | `Formula`，按需启用 mhchem                                                                   | 公式及文字解释               |
+| 二维分子结构       | [二维结构 recipe](recipes/molecule-2d.md) 与 `toolbox/molecule-2d/render.py`                 | 来源可核对的 SVG             |
+| 蛋白或配体三维结构 | [三维结构 recipe](recipes/protein-3d.md)，`StructureLab`（量距）、旋转与缩放                 | 按需加载的结构查看器         |
+| 资料书架查询       | `python3 -I scripts/material.py`                                                             | 原文页图、章节文字与引用渲染 |
+| 文字自检           | `node scripts/prose-check.ts [slug]` / `notes/<目录>[/<篇名>.md]`                            | 长句与伪公式建议清单         |
 
 每个正式页面在内容工作目录的 `sites/<slug>/` 内保存其用户路径、内容依据、所用素材与数据、图示假设和验收方法。文字与图示表达同一来源。组合图示先确定各图含义与阅读顺序；参数模拟先确定计算函数和单位，再绘图。
 

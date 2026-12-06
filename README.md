@@ -7,16 +7,18 @@
 
 ## 配置
 
-所有设置来自环境变量；带 `_FILE` 后缀的同名变量指向保存该值的文件。缺少必需设置时命令报错。
+所有设置来自环境变量。
+`shared/settings.ts` 管理的 `MOLNOTES_RECORDS_FILE`、`MOLNOTES_CONTENT_DIR`、`MOLNOTES_CONTENT_RELEASES` 和 `MOLNOTES_PYTHON` 支持 `_FILE` 后缀，值为保存对应设置的文件路径。
+缺少必需设置时命令报错。
 
-| 变量                                                 | 用途                                                                                    |
-| ---------------------------------------------------- | --------------------------------------------------------------------------------------- |
-| `MOLNOTES_RECORDS_FILE`                              | 学习记录的 SQLite 文件，目录须已存在，文件不存在时创建；镜像默认 `/data/records.sqlite` |
-| `MOLNOTES_CONTENT_SNAPSHOT`                          | 网站读取的内容快照目录，通常是指向当前快照的软链，默认 `/content/current`               |
-| `MOLNOTES_CONTENT_DIR`                               | 内容工作目录，中性样本可用 `tests/fixtures/content/`，见 [内容手册](docs/content.md)    |
-| `MOLNOTES_CONTENT_RELEASES`                          | `content publish` 写入快照并维护 `current` 软链的发布根                                 |
-| `MOLNOTES_MATERIALS_DIR`、`MOLNOTES_MATERIALS_CACHE` | 原始资料书架与渲染缓存，默认仓库的 `materials/`（不进入 Git）                           |
-| `MOLNOTES_SYSTEM_SOCKET`                             | 可选：`/system/api/` 转发到的更新服务 Unix socket，未设置时该接口返回 503               |
+| 变量                                                 | 用途                                                                                                         |
+| ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| `MOLNOTES_RECORDS_FILE`                              | 学习记录的 SQLite 文件，目录须已存在，文件不存在时创建；镜像默认 `/data/records.sqlite`                      |
+| `MOLNOTES_CONTENT_SNAPSHOT`                          | 网站读取的内容快照目录，通常是指向当前快照的软链，默认 `/content/current`                                    |
+| `MOLNOTES_CONTENT_DIR`                               | 内容工作目录，默认 `private/content`，中性样本可用 `tests/fixtures/content/`，见 [内容手册](docs/content.md) |
+| `MOLNOTES_CONTENT_RELEASES`                          | `content publish` 写入快照并维护 `current` 软链的发布根                                                      |
+| `MOLNOTES_MATERIALS_DIR`、`MOLNOTES_MATERIALS_CACHE` | 原始资料书架与渲染缓存，默认仓库的 `materials/`（不进入 Git）                                                |
+| `MOLNOTES_SYSTEM_SOCKET`                             | 可选：`/system/api/` 转发到的更新服务 Unix socket，未设置时该接口返回 503                                    |
 
 ## 开发
 
@@ -37,6 +39,7 @@ npx playwright install chromium
 npm run test:e2e
 ```
 
+`npm run check` 检查仓库文件，运行 `golar typecheck`、`toolbox/patent/test_tools.py` 和 Node 单测。
 浏览器测试前先 `npm run build`。
 测试自动由 `tests/fixtures/content/` 中的中性样本构建内容快照、把学习记录写入临时 SQLite 文件、启动服务并清理。
 本地和 `main` 在 1366 px 和 390 px 下执行双宽实验与 Markdown 练习的完整交互。
@@ -56,6 +59,10 @@ npm run content -- publish --rollback <提交号>
 
 ## 镜像与更新服务
 
-`main` 的 Check 把 `npm run build` 产出的 `dist/` 打包为 ARM64 镜像（本地构建镜像同样先运行 `npm run build`，再 `docker build .`），以准确 revision 标签推送到本仓库的 GHCR，并用样本快照与临时记录目录做浏览器冒烟。容器运行 `node server/web/web.ts`，监听 8080，只读挂载快照发布根到 `/content`，学习记录写入可写的 `/data`；`/healthz` 检查快照与记录文件可用。
+`main` 的全量 Check 把 `npm run build` 产出的 `dist/` 打包为 ARM64 镜像，以准确 revision 标签推送到本仓库的 GHCR，并用样本快照与临时记录目录做浏览器冒烟。
+文档档确认父 revision 的完整 Check 成功后，用当前 revision 标签发布父镜像。
+本地构建镜像时先运行 `npm run build`，再运行 `docker build .`。
+容器运行 `node server/web/web.ts`，监听 8080，只读挂载快照发布根到 `/content`，学习记录写入可写的 `/data`。
+`/healthz` 检查快照与记录文件可用。
 
 `server/system/server.ts` 是可选的主机更新服务：读取运行中的镜像与远端 `main` 的 Check 结果，在 `/system/` 页面上把站点更新到已通过检查的准确镜像 digest，失败时回滚到上一镜像。它的设置由服务进程的环境提供：`MOLNOTES_CHECKOUT`、`MOLNOTES_GITHUB_REPOSITORY`、`MOLNOTES_ORIGIN`、`MOLNOTES_CONTAINER`、`MOLNOTES_COMPOSE_FILE`、`MOLNOTES_SYSTEM_SOCKET`、`MOLNOTES_DEPLOY_LOG_DIR`、`MOLNOTES_RELEASE_ROOT`。设置了 `MOLNOTES_AUTO_DEPLOY_SECONDS`（不少于 60）时，服务按这个间隔检查，`main` 出现通过检查的新提交且没有更新在进行就自动部署；自动部署失败的提交不再自动重试，仍可在 `/system/` 手动更新。
